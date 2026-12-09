@@ -16,6 +16,8 @@ const PENDING: Record<string, [string, string]> = {
   'tool-getRecentReleases': ['Reading #edp-announcements', 'Slack'],
   'tool-getCompetitorNews': ['Scanning competitor news', 'Web search'],
   'tool-getIntegrationStatus': ['Checking data sources', ''],
+  'tool-getPlays': ['Pulling proven plays', 'Slack wins · meeting notes · Salesforce · Outreach'],
+  'tool-getPlayDetail': ['Loading the play and matching it to your book', 'Plays library'],
 };
 const DONE: Record<string, string> = {
   'tool-getAccountDetail': 'Read account signals, contacts and stack',
@@ -177,6 +179,44 @@ export function ToolPart({ part, onApproval, repName }: { part: Part; onApproval
               <div><div className="t">{n.headline}</div><div className="muted">{n.summary}</div></div>
             </div>
           ))}
+        </div>
+      );
+    }
+    case 'tool-getPlays': {
+      if (p.state !== 'output-available') break;
+      const mine = p.output.plays.filter((x) => x.matches.length).sort((a, b) => b.proof.meetings30d - a.proof.meetings30d);
+      return (
+        <div className="card">
+          <div className="card-head"><h3>⚡ Proven plays that fit your book</h3><span className="faint">from {p.output.stats.slackThreads} Slack threads, {p.output.stats.meetingNotes} meeting notes, Salesforce + Outreach</span></div>
+          <table>
+            <thead><tr><th>Play</th><th>Meetings / 30d</th><th>Reply</th><th>Fits</th></tr></thead>
+            <tbody>
+              {mine.map((x) => (
+                <tr key={x.id}>
+                  <td style={{ fontWeight: 500 }}>{x.name}{x.status === 'new' && <span className="pill blue" style={{ marginLeft: 6 }}>new</span>}<div className="faint">{x.usedBy.slice(0, 3).join(', ')}</div></td>
+                  <td>{x.proof.meetings30d}</td>
+                  <td>{Math.round(x.proof.replyRate * 100)}% <span className="faint">vs {Math.round(x.proof.baselineReplyRate * 100)}%</span></td>
+                  <td>{x.matches.map((m) => <span key={m.id} className="chip">{m.name}</span>)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    case 'tool-getPlayDetail': {
+      if (p.state !== 'output-available' || 'error' in p.output) break;
+      const play = p.output;
+      return (
+        <div className="card">
+          <div className="card-head"><h3>⚡ Running play: {play.name}</h3><span className="pill held">{Math.round(play.proof.replyRate * 100)}% reply · {play.proof.meetings30d} meetings / 30d</span></div>
+          <div className="card-body">
+            <div className="row" style={{ gap: 6, marginBottom: 8 }}>
+              <span className="faint">On:</span>{play.matches.length ? play.matches.map((m) => <span key={m.id} className="chip strong">{m.name}</span>) : <span className="faint">applies to any reply</span>}
+            </div>
+            <ol className="steps">{play.steps.map((st, i) => <li key={i}><span className="chip">{st.day}</span><b>{st.channel}</b> {st.action}{i === 0 && play.matches.length > 0 && <span className="pill blue" style={{ marginLeft: 6 }}>drafting now</span>}</li>)}</ol>
+          </div>
+          <div className="card-foot"><span>Found in: {play.sources.map((x) => x.label).join(' · ')}</span></div>
         </div>
       );
     }

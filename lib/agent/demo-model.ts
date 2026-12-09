@@ -10,7 +10,8 @@ import { mockAccounts } from '../data/mock';
 import type { Account, Announcement, LeadingIndicatorSnapshot, RepBenchmark, SequenceStat } from '../data/types';
 import { config } from '../config';
 import { topAccounts } from '../services/accounts';
-import { ACCOUNT_PLAYS, RELEASE_PLAYS } from './demo-content';
+import { ACCOUNT_PLAYS, PRIMARY_PLAY, RELEASE_PLAYS, TEMPLATE_VARS } from './demo-content';
+import type { PlayWithMatches } from '../services/plays';
 
 type Part = { type: string; text?: string; toolName?: string; output?: { type: string; value?: unknown } };
 type Msg = { role: string; content: string | Part[] };
@@ -30,13 +31,15 @@ const firstName = () => config.rep.name.split(' ')[0];
 // ---------------------------------------------------------------------------
 // Intent routing
 // ---------------------------------------------------------------------------
-type Intent = 'slack' | 'draft' | 'releases' | 'competitors' | 'working' | 'plan' | 'accounts' | 'status' | 'help';
+type Intent = 'runPlay' | 'plays' | 'slack' | 'draft' | 'releases' | 'competitors' | 'working' | 'plan' | 'accounts' | 'status' | 'help';
 
 function classify(text: string): Intent {
   const t = text.toLowerCase();
+  if (/\brun (the |this )?.*play\b/.test(t)) return 'runPlay';
   if (/slack|shared channel|connect channel/.test(t)) return 'slack';
   if (/draft|email|\bdm\b|linkedin|write .*(message|note)|outreach (for|to)/.test(t)) return 'draft';
   if (/release|edp|announce|launch|new vercel|shipped|new value/.test(t)) return 'releases';
+  if (/\bplays?\b|playbook|across (other )?teams|replicate/.test(t)) return 'plays';
   if (/competitor|cloudflare|netlify|amplify|akamai|news/.test(t)) return 'competitors';
   if (/working|top reps|sequence|best reps|differently|strateg|copy what/.test(t)) return 'working';
   if (/plan|get to 10|close the gap|hit (my|the) (goal|number)|numbers up|get my numbers|help me get/.test(t)) return 'plan';
@@ -103,6 +106,22 @@ Your kickoff posts **as you** the moment they accept, so it reads like you sent 
 
 **Tip from the top reps:** Jordan Park opens a Slack Connect channel on every first reply. His channels convert to a meeting about 2x more often than email threads.`,
       };
+    }
+
+    case 'plays':
+      if (!has('getPlays')) return { calls: [{ toolName: 'getPlays', input: {} }] };
+      return { text: playsText(results.get('getPlays') as { plays: PlayWithMatches[] }) };
+
+    case 'runPlay': {
+      if (!has('getPlayDetail')) return { calls: [{ toolName: 'getPlayDetail', input: { play: extractPlayName(userText) } }] };
+      const play = results.get('getPlayDetail') as PlayWithMatches | { error: string };
+      if ('error' in play) return { text: `I couldn't find that play. Open **Plays** in the sidebar to browse what's working.` };
+      if (play.appliesToAllReplies) {
+        return { text: `**${play.name}** runs on replies, not on a signal, so there's nothing to draft yet. Next time a prospect replies to any play, just say *"open a Slack Connect channel with them"* and I'll set it up with a kickoff in one click.\n\nIt's the habit with the biggest lift on the team: opportunities with a shared channel close **2.1x** more often.` };
+      }
+      if (!play.matches.length) return { text: `**${play.name}** doesn't match any accounts in your book right now. I'll flag it the moment one of your accounts shows the trigger signal.` };
+      if (!has('presentDraft')) return { calls: await playDraftCalls(play) };
+      return { text: runPlayText(play) };
     }
 
     case 'working':
@@ -274,6 +293,65 @@ ${t.slice(3, 5).map((a, i) => line(a, i + 3)).join('\n')}
 **Math:** 5 accounts × 2 personas × 2 channels = **about 20 targeted touches**. At the top reps' ~20% reply rate, that's about 4 replies, which gets you to ~${s.goal}.
 
 Want me to start with the ${t[0].name} drafts?`;
+}
+
+function extractPlayName(text: string) {
+  const quoted = text.match(/["“]([^"”]+)["”]/);
+  if (quoted) return quoted[1];
+  return text.replace(/.*\brun (the |this )?/i, '').replace(/\s*play\b.*$/i, '').trim();
+}
+
+function fillTemplate(tpl: string, account: Account, vars: Record<string, string>) {
+  const c = account.contacts[ACCOUNT_PLAYS[account.id]?.contactIndex ?? 0];
+  const values: Record<string, string> = {
+    first_name: c.name.split(' ')[0], company: account.name, sender: firstName(),
+    metric: account.signals[0]?.detail ?? 'a spike in usage', round: 'raise', provider: 'your LLM provider',
+    feature: 'your AI feature', competitor: account.currentStack[1] ?? 'your current provider', ...vars,
+  };
+  return tpl.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? '');
+}
+
+async function playDraftCalls(play: PlayWithMatches): Promise<ToolCall[]> {
+  return play.matches.slice(0, 3).map(({ id }) => {
+    const account = mockAccounts.find((a) => a.id === id)!;
+    const ap = ACCOUNT_PLAYS[id];
+    const c = account.contacts[ap?.contactIndex ?? 0];
+    const own = PRIMARY_PLAY[id] === play.id && ap;
+    const vars = TEMPLATE_VARS[id] ?? {};
+    return {
+      toolName: 'presentDraft',
+      input: {
+        accountName: account.name,
+        channel: 'email',
+        to: { name: c.name, title: c.title, email: c.email },
+        subject: own ? ap.email.subject : fillTemplate(play.template.subject ?? 'quick idea', account, vars),
+        body: own ? ap.email.body.replace(/\nAlex$/, `\n${firstName()}`) : fillTemplate(play.template.body, account, vars),
+        angle: `Play: ${play.name}. Trigger: ${play.matches.find((m) => m.id === id)?.reason}`,
+      },
+    };
+  });
+}
+
+function playsText(out: { plays: PlayWithMatches[] }) {
+  const mine = out.plays.filter((p) => p.matches.length).sort((a, b) => b.proof.meetings30d - a.proof.meetings30d);
+  const lines = mine.slice(0, 4).map((p) => `- **${p.name}**: ${p.proof.meetings30d} meetings across ${p.proof.teams} teams in 30 days, ${pct(p.proof.replyRate)} reply vs. ${pct(p.proof.baselineReplyRate)} baseline. **Fits:** ${p.matches.map((m) => m.name).join(', ')}.`);
+  const fresh = out.plays.find((p) => p.status === 'new');
+  return `**${mine.length} proven plays match accounts in your book right now:**
+
+${lines.join('\n')}
+${fresh ? `\n🆕 **New this week:** *${fresh.name}*. ${fresh.usedBy[0]} posted it in ${fresh.quote.where}: “${fresh.quote.text}”\n` : ''}
+Say *"run the ${mine[0].name} play"* and I'll draft it for every matching account. You can also browse them all under **Plays** in the sidebar.`;
+}
+
+function runPlayText(play: PlayWithMatches) {
+  const n = Math.min(3, play.matches.length);
+  const rest = play.steps.slice(1).map((s) => `- **${s.day} · ${s.channel}:** ${s.action}`).join('\n');
+  return `Ran **${play.name}** on ${n} account${n > 1 ? 's' : ''} in your book: ${play.matches.slice(0, 3).map((m) => m.name).join(', ')}. ${n > 1 ? 'The drafts above are' : 'The draft above is'} step 1, built on the template that got **${pct(play.proof.replyRate)} replies** for ${play.usedBy.slice(0, 2).join(' and ')} (vs. ${pct(play.proof.baselineReplyRate)} baseline).
+
+**I've queued the rest of the play and will nudge you on each step:**
+${rest}
+
+**Why it works**, from ${play.quote.author} in ${play.quote.where}: “${play.quote.text}”`;
 }
 
 // ---------------------------------------------------------------------------

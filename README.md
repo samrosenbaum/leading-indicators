@@ -11,6 +11,7 @@ An agent that tells a Vercel rep where they stand on their weekly Leading Indica
 | What's working: top sequences, what top reps do differently | `getWhatsWorking` | Outreach API + Index leaderboard → demo data |
 | New Vercel value → PG plays | `getRecentReleases` + weekday cron DM | `#edp-announcements` |
 | Competitor watch (e.g. Cloudflare pricing changes) | `getCompetitorNews` + weekday cron DM | AI Gateway Perplexity search, cached 12h |
+| Plays library: what's working across teams, run in one click | `getPlays`, `getPlayDetail` + Plays page | Play miner over Slack wins, meeting notes, Gong, Salesforce, Outreach (`lib/services/plays.ts`) |
 
 ## Demo mode (default)
 
@@ -31,6 +32,7 @@ Set `AGENT_MODE=live` (plus `AI_GATEWAY_API_KEY`) to swap in a real model. Any i
 5. **"What's working for top reps?"** Sequence reply rates, top reps vs. the median, and 3 habits to steal.
 6. **"Plays from new releases"** and **"Competitor news"** turn #edp-announcements and competitor moves into plays for specific accounts.
 7. **"Help me get to 10 this week"** pulls it all together into a day-by-day plan.
+8. **Plays (sidebar)** is a library of what's working across teams, found automatically in Slack win threads, team meeting notes, call recordings, Salesforce and Outreach. Each play shows proof, steps, a template, its sources and the accounts in your book it fits. **Run on N accounts** drafts step 1 for each match and queues the rest of the cadence. The home screen flags the newest play that fits your book.
 
 ## Run it
 

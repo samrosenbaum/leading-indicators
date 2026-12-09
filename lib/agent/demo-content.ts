@@ -155,3 +155,25 @@ export const RELEASE_PLAYS: Record<string, { accounts: string[]; play: string; o
   a3: { accounts: ['Meridian Bank', 'Quanta Commerce'], play: 'Bot protection: BotID + managed rules', opener: 'BotID is now on every plan, which helps with bot checkout traffic and credential stuffing.' },
   a4: { accounts: ['Tidal Media Group'], play: 'Netlify/Gatsby migration credits, timed to their renewal', opener: 'This quarter we can fund most of a Gatsby → Next.js migration. Want to see the math against your renewal?' },
 };
+
+/** The play each demo account's hand-written email belongs to. */
+export const PRIMARY_PLAY: Record<string, string> = {
+  acc_quanta: 'cloudflare-cost-model',
+  acc_nimbus: 'usage-spike-24h',
+  acc_brightpath: 'series-b-blitz',
+  acc_meridian: 'security-led-fsi',
+  acc_tidal: 'renewal-timed-displacement',
+  acc_ridgeline: 'new-exec-90-day',
+};
+
+/** Values used to fill play templates for each account. */
+export const TEMPLATE_VARS: Record<string, Record<string, string>> = {
+  acc_quanta: { metric: '14 pricing-page visits', competitor: 'Cloudflare' },
+  acc_nimbus: { metric: '31 function timeouts' },
+  acc_brightpath: { round: 'Series B', provider: 'OpenAI', feature: 'your AI tutor', metric: '4 → 17 team seats' },
+  acc_meridian: { metric: 'bot-protection research' },
+  acc_tidal: { competitor: 'Netlify' },
+  acc_ridgeline: { metric: 'composable research' },
+  acc_cobalt: { metric: 'App Router research' },
+  acc_forge: { metric: 'recent visits' },
+};

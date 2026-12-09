@@ -4,7 +4,9 @@ import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai';
 import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
+import { NewPlayBanner, PlaysView } from '@/components/plays-view';
 import { ToolPart } from '@/components/tool-parts';
+import type { PlayWithMatches } from '@/lib/services/plays';
 import type { LeadingIndicatorsUIMessage } from '@/lib/agent';
 import type { LeadingIndicatorSnapshot } from '@/lib/data/types';
 
@@ -30,6 +32,7 @@ const initials = (n: string) => n.split(' ').map((p) => p[0]).slice(0, 2).join('
 
 export default function Page() {
   const [input, setInput] = useState('');
+  const [view, setView] = useState<'coach' | 'plays'>('coach');
   const [dash, setDash] = useState<Dashboard>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, sendMessage, setMessages, stop, addToolApprovalResponse, status, error } = useChat<LeadingIndicatorsUIMessage>({
@@ -40,8 +43,10 @@ export default function Page() {
   useEffect(() => { fetch('/api/dashboard').then((r) => r.json()).then(setDash).catch(() => {}); }, []);
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
 
-  const goHome = () => { stop(); setMessages([]); setInput(''); scrollRef.current?.scrollTo({ top: 0 }); };
-  const send = (text: string) => { if (text.trim() && status === 'ready') { sendMessage({ text }); setInput(''); } };
+  const goHome = () => { stop(); setMessages([]); setInput(''); setView('coach'); scrollRef.current?.scrollTo({ top: 0 }); };
+  const openPlays = () => { setView('plays'); scrollRef.current?.scrollTo({ top: 0 }); };
+  const send = (text: string) => { if (text.trim() && status === 'ready') { setView('coach'); sendMessage({ text }); setInput(''); } };
+  const runPlay = (p: PlayWithMatches) => send(`Run the "${p.name}" play on my matched accounts`);
   const s = dash?.snapshot;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -54,10 +59,10 @@ export default function Page() {
       <aside className="sidebar">
         <button type="button" className="brand" onClick={goHome} title="Home"><span className="tri">▲</span><span className="slash">/</span>Leading Indicators</button>
         <nav className="nav">
-          <a className="active" href="#" onClick={(e) => { e.preventDefault(); goHome(); }}>✦ Coach</a>
+          <a className={view === 'coach' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); goHome(); }}>✦ Coach</a>
           <a href="#">◷ My Week</a>
           <a href="#">◎ Accounts</a>
-          <a href="#">⚡ Plays</a>
+          <a className={view === 'plays' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); openPlays(); }}>⚡ Plays</a>
           <a href="#">↗ Leaderboard</a>
         </nav>
         <div>
@@ -78,14 +83,15 @@ export default function Page() {
       <div className="main">
         <div className="topbar">
           <div className="crumbs row">
-            {messages.length > 0 && <button type="button" className="secondary home-btn" onClick={goHome}>← Home</button>}
-            <span>Leading Indicators / <b>Coach</b></span>
+            {(messages.length > 0 || view !== 'coach') && <button type="button" className="secondary home-btn" onClick={goHome}>← Home</button>}
+            <span>Leading Indicators / <b>{view === 'plays' ? 'Plays' : 'Coach'}</b></span>
           </div>
           <div className="row"><span className="pill neutral">Week of {weekLabel}</span><span className="pill neutral">Goal: {s?.goal ?? 10} meetings</span></div>
         </div>
 
         <div className="scroll" ref={scrollRef}>
           <div className="container">
+            {view === 'plays' ? <PlaysView onRun={runPlay} /> : (<>
             <div className="greeting">
               <h1>{greeting}{repName ? `, ${repName.split(' ')[0]}` : ''}</h1>
               <p>{s ? (s.gap ? `You're ${s.gap} meetings short of your goal this week. Let's close the gap.` : `You're at goal. Let's build next week.`) : ' '}</p>
@@ -114,6 +120,7 @@ export default function Page() {
 
             {messages.length === 0 && (
               <>
+                <NewPlayBanner onView={openPlays} onRun={runPlay} />
                 <p className="suggest-title">What do you want to work on?</p>
                 <div className="suggestions">
                   {SUGGESTIONS.map((sg) => (
@@ -146,6 +153,7 @@ export default function Page() {
               <div className="msg assistant"><div className="coach-icon">▲</div><div className="pending"><div className="spinner" />Thinking…</div></div>
             )}
             {error && <div className="card"><div className="card-body muted">Something went wrong: {error.message}</div></div>}
+            </>)}
           </div>
         </div>
 

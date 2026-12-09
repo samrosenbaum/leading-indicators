@@ -5,6 +5,7 @@ import { findAccount, scoreAccount, topAccounts } from '../services/accounts';
 import { scanCompetitorNews } from '../services/competitors';
 import { getLeadingIndicators } from '../services/leading-indicators';
 import { getRepBenchmarks, getTopSequences } from '../services/playbook';
+import { findPlay, getPlays } from '../services/plays';
 import { getRecentReleases } from '../services/releases';
 import { createSharedChannel } from '../slack';
 
@@ -122,7 +123,31 @@ export const getIntegrationStatusTool = tool({
   execute: async () => integrationStatus(),
 });
 
+export const getPlaysTool = tool({
+  description:
+    "The plays library: what's working across GTM teams, mined automatically from Slack win threads, team meeting notes, Salesforce and Outreach. Each play has proof (meetings, reply rate vs baseline, pipeline), steps, a template, and the rep's matching accounts.",
+  inputSchema: z.object({}),
+  execute: async () => {
+    const { plays, stats } = await getPlays();
+    return {
+      stats,
+      plays: plays.map((p) => ({
+        id: p.id, name: p.name, category: p.category, status: p.status, summary: p.summary,
+        proof: p.proof, usedBy: p.usedBy, matches: p.matches, appliesToAllReplies: p.appliesToAllReplies, quote: p.quote,
+      })),
+    };
+  },
+});
+
+export const getPlayDetailTool = tool({
+  description: 'Load one play (steps, template, proof, sources) and the rep\'s accounts it matches, to run it. Then draft one presentDraft per matched account using the template.',
+  inputSchema: z.object({ play: z.string().describe('Play name or id') }),
+  execute: async ({ play }) => (await findPlay(play)) ?? { error: `No play matching "${play}"` },
+});
+
 export const staticTools = {
+  getPlays: getPlaysTool,
+  getPlayDetail: getPlayDetailTool,
   getLeadingIndicators: getLeadingIndicatorsTool,
   getTopAccounts: getTopAccountsTool,
   getAccountDetail: getAccountDetailTool,
