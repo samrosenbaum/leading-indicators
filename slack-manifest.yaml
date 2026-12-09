@@ -1,0 +1,28 @@
+# Create the app at https://api.slack.com/apps → "From a manifest"
+display_information:
+  name: Leading Indicators Coach
+  description: Weekly meeting pacing + PG help for Vercel reps
+features:
+  bot_user:
+    display_name: LI Coach
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:manage          # create shared channels
+      - channels:read
+      - channels:history         # read #edp-announcements
+      - chat:write
+      - conversations.connect:write   # Slack Connect invites
+      - conversations.connect:read    # shared_channel_invite_accepted
+      - im:write                 # DM digests to the rep
+    user:
+      - chat:write               # kickoff message posted AS the rep
+settings:
+  event_subscriptions:
+    request_url: https://YOUR-DEPLOYMENT.vercel.app/api/slack/events
+    bot_events:
+      - member_joined_channel
+      - shared_channel_invite_accepted
+  org_deploy_enabled: false
+  socket_mode_enabled: false
