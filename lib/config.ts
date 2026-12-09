@@ -4,10 +4,13 @@ const env = (key: string) => {
 };
 
 export const config = {
+  /** 'demo' (default): scripted agent + seeded data, no keys needed. 'live': real LLM via AI Gateway. */
+  mode: (env('AGENT_MODE') === 'live' ? 'live' : 'demo') as 'demo' | 'live',
   model: env('AGENT_MODEL') ?? 'anthropic/claude-sonnet-5.5',
   rep: {
-    email: env('REP_EMAIL') ?? 'rep@vercel.com',
-    name: env('REP_NAME') ?? 'Alex Rep',
+    email: env('REP_EMAIL') ?? 'alex.morgan@vercel.com',
+    name: env('REP_NAME') ?? 'Alex Morgan',
+    title: env('REP_TITLE') ?? 'Account Executive, Commercial West',
     slackUserId: env('SLACK_REP_USER_ID'),
   },
   weeklyMeetingGoal: Number(env('WEEKLY_MEETING_GOAL') ?? 10),

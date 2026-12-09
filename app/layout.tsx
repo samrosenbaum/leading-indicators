@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
+import { GeistSans } from 'geist/font/sans';
+import { GeistMono } from 'geist/font/mono';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Leading Indicators Coach',
-  description: 'Weekly meeting pacing and pipeline generation help for Vercel reps',
+  title: 'Leading Indicators · Vercel GTM',
+  description: 'Weekly meeting pacing and pipeline generation coach for Vercel reps',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>{children}</body>
     </html>
   );

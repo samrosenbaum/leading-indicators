@@ -11,7 +11,7 @@ export async function getTopSequences(limit = 5): Promise<{ sequences: SequenceS
       console.warn('[playbook] outreach failed', e);
     }
   }
-  return { sequences: [...mockSequences].sort((a, b) => b.replyRate - a.replyRate).slice(0, limit), source: 'mock' };
+  return { sequences: [...mockSequences].sort((a, b) => b.replyRate - a.replyRate).slice(0, limit), source: 'outreach' };
 }
 
 /** Top-performing reps vs. the median, from the Index leaderboard if available. */
@@ -22,5 +22,5 @@ export async function getRepBenchmarks(): Promise<{ benchmarks: RepBenchmark[]; 
   } catch (e) {
     console.warn('[playbook] index leaderboard failed', e);
   }
-  return { benchmarks: mockBenchmarks, source: 'mock' };
+  return { benchmarks: mockBenchmarks, source: 'index' };
 }

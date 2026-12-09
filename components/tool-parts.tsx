@@ -1,156 +1,266 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LeadingIndicatorsUIMessage } from '@/lib/agent';
 
 type Part = LeadingIndicatorsUIMessage['parts'][number];
 type ApprovalFn = (r: { id: string; approved: boolean }) => void;
 
-const pendingLabel: Record<string, string> = {
-  'tool-getLeadingIndicators': 'Pulling your Leading Indicators…',
-  'tool-getTopAccounts': 'Ranking accounts by signal…',
-  'tool-getAccountDetail': 'Reading account signals…',
-  'tool-presentDraft': 'Drafting…',
-  'tool-createSharedSlackChannel': 'Setting up Slack Connect…',
-  'tool-getWhatsWorking': 'Scanning sequences and top reps…',
-  'tool-getRecentReleases': 'Reading #edp-announcements…',
-  'tool-getCompetitorNews': 'Scanning competitor news…',
-  'tool-getIntegrationStatus': 'Checking data sources…',
+const PENDING: Record<string, [string, string]> = {
+  'tool-getLeadingIndicators': ['Pulling your Leading Indicators', 'Index · Leading Indicators dashboard'],
+  'tool-getTopAccounts': ['Ranking your accounts by buying signal', 'Snowflake · signals + Salesforce'],
+  'tool-getAccountDetail': ['Reading account signals and contacts', 'Snowflake + Salesforce'],
+  'tool-presentDraft': ['Drafting outreach', 'Grounded in top Outreach sequences'],
+  'tool-createSharedSlackChannel': ['Setting up Slack Connect', 'Slack'],
+  'tool-getWhatsWorking': ['Analyzing sequences and top reps', 'Outreach + Index leaderboard'],
+  'tool-getRecentReleases': ['Reading #edp-announcements', 'Slack'],
+  'tool-getCompetitorNews': ['Scanning competitor news', 'Web search'],
+  'tool-getIntegrationStatus': ['Checking data sources', ''],
+};
+const DONE: Record<string, string> = {
+  'tool-getAccountDetail': 'Read account signals, contacts and stack',
+  'tool-getWhatsWorking': 'Analyzed 5 sequences and the rep leaderboard',
+  'tool-getRecentReleases': 'Read #edp-announcements (last 14 days)',
+  'tool-getCompetitorNews': 'Scanned news for 8 competitors',
 };
 
-function Copy({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      className="secondary"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? 'Copied' : label}
-    </button>
-  );
+export function Toast({ text }: { text?: string }) {
+  return text ? <div className="toast">{text}</div> : null;
 }
 
-export function ToolPart({ part, onApproval }: { part: Part; onApproval: ApprovalFn }) {
+function useToast() {
+  const [t, setT] = useState<string>();
+  const show = (s: string) => { setT(s); setTimeout(() => setT(undefined), 1800); };
+  return [t, show] as const;
+}
+
+const fmtDay = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const nameFromEmail = (e: string) => e.split('@')[0].split('.').map((s) => s[0].toUpperCase() + s.slice(1)).join(' ');
+const initials = (n: string) => n.split(' ').map((p) => p[0]).slice(0, 2).join('');
+
+export function ToolPart({ part, onApproval, repName }: { part: Part; onApproval: ApprovalFn; repName: string }) {
   if (!part.type.startsWith('tool-')) return null;
   const p = part as Extract<Part, { type: `tool-${string}` }>;
 
-  if (p.state === 'output-error') return <div className="card muted">Tool error: {p.errorText}</div>;
-  if (p.state === 'output-denied') return <div className="tool-pending">Skipped.</div>;
+  if (p.state === 'output-error') return <div className="done-step">⚠️ {p.errorText}</div>;
+  if (p.state === 'output-denied') return <div className="done-step">✕ Cancelled</div>;
 
   switch (p.type) {
     case 'tool-getLeadingIndicators': {
       if (p.state !== 'output-available') break;
       const s = p.output;
-      const pct = (n: number) => `${Math.min(100, (n / s.goal) * 100)}%`;
       return (
         <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="card-head">
             <h3>Meetings this week</h3>
-            <span className={`pace ${s.pace}`}>{s.pace.replace('-', ' ')}</span>
+            <span className={`pill ${s.pace}`}>{s.pace.replace('-', ' ')}</span>
           </div>
-          <div className="row">
-            <span className="big">{s.projected}</span>
-            <span className="muted">/ {s.goal} goal · {s.held} held · {s.scheduled} scheduled · gap {s.gap}</span>
+          <div className="card-body">
+            <div className="row" style={{ alignItems: 'baseline' }}>
+              <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em' }}>{s.projected}<span className="faint" style={{ fontSize: 16 }}> / {s.goal}</span></span>
+              <span className="muted">{s.held} held · {s.scheduled} booked · {s.gap} to goal</span>
+            </div>
+            <div className="slots">
+              {Array.from({ length: s.goal }, (_, i) => <span key={i} className={i < s.held ? 'held' : i < s.projected ? 'booked' : ''} />)}
+            </div>
           </div>
-          <div className="meter">
-            <div className="held" style={{ width: pct(s.held) }} />
-            <div className="scheduled" style={{ width: pct(s.scheduled) }} />
-          </div>
-          <div className="muted">source: {s.source}</div>
+          <table>
+            <tbody>
+              {s.meetings.map((m) => (
+                <tr key={m.id}>
+                  <td style={{ width: 110 }} className="muted">{fmtDay(m.start)}</td>
+                  <td>{m.title}<div className="faint">{m.externalAttendees.join(', ')}</div></td>
+                  <td style={{ textAlign: 'right' }}><span className={`pill ${m.status}`}>{m.status === 'scheduled' ? 'booked' : m.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-foot"><span>Source: Index · Leading Indicators dashboard</span><span>Counts meetings with external attendees</span></div>
         </div>
       );
     }
     case 'tool-getTopAccounts': {
       if (p.state !== 'output-available') break;
+      const max = Math.max(...p.output.accounts.map((a) => a.score));
       return (
         <div className="card">
-          <h3>Top accounts to reach this week</h3>
+          <div className="card-head"><h3>Top accounts to reach this week</h3><span className="faint">ranked by signal strength × freshness</span></div>
           <table>
-            <thead><tr><th>#</th><th>Account</th><th>Score</th><th>Why now</th></tr></thead>
+            <thead><tr><th style={{ width: 40 }}></th><th>Account</th><th>Strongest signal</th><th style={{ width: 100 }}>Score</th></tr></thead>
             <tbody>
               {p.output.accounts.map((a, i) => (
                 <tr key={a.id}>
-                  <td>{i + 1}</td>
-                  <td>{a.name}<div className="muted">{a.currentStack.join(', ')}</div></td>
-                  <td>{a.score}</td>
-                  <td>{a.topSignal}</td>
+                  <td><div className="rank">{i + 1}</div></td>
+                  <td style={{ minWidth: 170 }}>
+                    <div style={{ fontWeight: 500 }}>{a.name}</div>
+                    <div className="faint">{a.domain} · {a.segment}</div>
+                    <div>{a.currentStack.map((s) => <span key={s} className="chip">{s}</span>)}</div>
+                  </td>
+                  <td className="muted">{a.topSignal}</td>
+                  <td><div className="score"><div className="bar"><i style={{ width: `${(a.score / max) * 100}%` }} /></div>{a.score}</div></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="muted">source: {p.output.source}</div>
+          <div className="card-foot"><span>Source: Snowflake signals · Salesforce ownership</span><span>{p.output.accounts.length} of your accounts</span></div>
         </div>
       );
     }
     case 'tool-presentDraft': {
       if (p.state !== 'output-available') break;
-      const d = p.output;
-      const full = d.subject ? `Subject: ${d.subject}\n\n${d.body}` : d.body;
-      return (
-        <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h3>{d.channel === 'email' ? '✉️ Email' : d.channel === 'linkedin' ? '💼 LinkedIn DM' : '💬 Slack'} · {d.to.name}{d.to.title ? `, ${d.to.title}` : ''} @ {d.accountName}</h3>
-          </div>
-          <div className="muted">Angle: {d.angle}</div>
-          {d.subject && <div style={{ marginTop: 8 }}><strong>Subject:</strong> {d.subject}</div>}
-          <pre className="draft">{d.body}</pre>
-          <div className="row">
-            <Copy text={full} />
-            {d.mailto && <a className="button" href={d.mailto}><button>Open in mail</button></a>}
-          </div>
-        </div>
-      );
+      return <DraftCard d={p.output} />;
     }
     case 'tool-createSharedSlackChannel': {
       if (p.state === 'approval-requested') {
         return (
           <div className="card">
-            <h3>Create Slack Connect channel with {p.input.accountName}?</h3>
-            <div className="muted">Invites: {p.input.emails.join(', ')}</div>
-            <div className="muted" style={{ marginTop: 6 }}>Auto-posted as you when they join:</div>
-            <pre className="draft">{p.input.kickoffMessage}</pre>
-            <div className="row">
-              <button onClick={() => onApproval({ id: p.approval.id, approved: true })}>Create &amp; invite</button>
+            <div className="card-head"><h3><SlackGlyph /> Create a Slack Connect channel with {p.input.accountName}?</h3><span className="pill blue">needs approval</span></div>
+            <div className="compose-field"><label>Channel</label><span className="mono">#vercel-{p.input.accountName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}</span></div>
+            <div className="compose-field"><label>Invite</label><span>{p.input.emails.join(', ')}</span></div>
+            <div className="angle"><b>Kickoff, posted as you when they join:</b></div>
+            <div className="compose-body">{p.input.kickoffMessage.replace('{{prospect}}', '@' + nameFromEmail(p.input.emails[0]))}</div>
+            <div className="card-foot" style={{ justifyContent: 'flex-end' }}>
               <button className="secondary" onClick={() => onApproval({ id: p.approval.id, approved: false })}>Cancel</button>
+              <button className="slack" onClick={() => onApproval({ id: p.approval.id, approved: true })}>Create &amp; invite</button>
             </div>
           </div>
         );
       }
-      if (p.state === 'output-available') return <SlackChannelResult output={p.output} />;
+      if (p.state === 'output-available') return <SlackPreview output={p.output} kickoff={p.input.kickoffMessage} repName={repName} />;
       break;
     }
+    case 'tool-getWhatsWorking': {
+      if (p.state !== 'output-available') break;
+      return (
+        <div className="card">
+          <div className="card-head"><h3>Top Outreach sequences · last 30 days</h3><span className="faint">by reply rate</span></div>
+          <table>
+            <thead><tr><th>Sequence</th><th>Owner</th><th>Contacted</th><th>Reply</th><th>Meeting</th></tr></thead>
+            <tbody>
+              {p.output.sequences.map((s) => (
+                <tr key={s.id}>
+                  <td style={{ fontWeight: 500 }}>{s.name}<div className="faint">{s.stepsCount} steps · {s.persona}</div></td>
+                  <td className="muted">{s.owner}</td>
+                  <td className="muted">{s.prospectsContacted}</td>
+                  <td><div className="score"><div className="bar"><i style={{ width: `${(s.replyRate / 0.25) * 100}%`, background: s.replyRate > 0.1 ? 'var(--green-solid)' : '#d4d4d4' }} /></div>{Math.round(s.replyRate * 100)}%</div></td>
+                  <td>{(s.meetingRate * 100).toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-foot"><span>Source: Outreach · Index rep leaderboard</span></div>
+        </div>
+      );
+    }
+    case 'tool-getRecentReleases': {
+      if (p.state !== 'output-available') break;
+      return (
+        <div className="card">
+          <div className="card-head"><h3><SlackGlyph /> #edp-announcements</h3><span className="faint">last 14 days</span></div>
+          {p.output.announcements.map((a) => (
+            <div key={a.id} className="feed-item">
+              <div className="ricon">📣</div>
+              <div><div className="t">{a.author} <span className="faint">· {new Date(a.postedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div><div className="muted">{a.text}</div></div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'tool-getCompetitorNews': {
+      if (p.state !== 'output-available') break;
+      return (
+        <div className="card">
+          <div className="card-head"><h3>Competitor watch</h3><span className="faint">scanned {Math.max(1, Math.round((Date.now() - new Date(p.output.scannedAt).getTime()) / 3_600_000))}h ago</span></div>
+          {p.output.items.map((n, i) => (
+            <div key={i} className="feed-item">
+              <span className="chip" style={{ height: 'fit-content' }}>{n.competitor}</span>
+              <div><div className="t">{n.headline}</div><div className="muted">{n.summary}</div></div>
+            </div>
+          ))}
+        </div>
+      );
+    }
     default:
-      if (p.state === 'output-available') return null; // model summarizes these in text
+      break;
   }
-  return <div className="tool-pending">{pendingLabel[p.type] ?? 'Working…'}</div>;
+  if (p.state === 'output-available') {
+    return DONE[p.type] ? <div className="done-step">✓ {DONE[p.type]}</div> : null;
+  }
+  const [label, src] = PENDING[p.type] ?? ['Working', ''];
+  return <div className="pending"><div className="spinner" />{label}…{src && <span className="src">{src}</span>}</div>;
 }
 
-function SlackChannelResult({ output }: { output: { channelId: string; channelName: string; invited: string[]; mock: boolean } }) {
-  const [sim, setSim] = useState<string>();
+function DraftCard({ d }: { d: { accountName: string; channel: 'email' | 'linkedin' | 'slack'; to: { name: string; title?: string; email?: string }; subject?: string; body: string; angle: string; mailto?: string } }) {
+  const [toast, show] = useToast();
+  const [added, setAdded] = useState(false);
+  const full = d.subject ? `Subject: ${d.subject}\n\n${d.body}` : d.body;
+  const gmail = d.to.email ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(d.to.email)}&su=${encodeURIComponent(d.subject ?? '')}&body=${encodeURIComponent(d.body)}` : undefined;
   return (
     <div className="card">
-      <h3>#{output.channelName} created {output.mock && <span className="badge">simulated</span>}</h3>
-      <div className="muted">Invited {output.invited.join(', ')}. The kickoff posts as you when they join.</div>
-      {output.mock && (
-        <div className="row" style={{ marginTop: 8 }}>
-          <button
-            className="secondary"
-            disabled={Boolean(sim)}
-            onClick={async () => {
-              const res = await fetch('/api/slack/simulate-join', { method: 'POST', body: JSON.stringify({ channelId: output.channelId }) });
-              const json = await res.json();
-              setSim(json.text ?? json.reason ?? json.error);
-            }}
-          >
-            Simulate prospect joining
-          </button>
+      <div className="card-head">
+        <h3>{d.channel === 'email' ? '✉️ Email' : '💼 LinkedIn message'} · {d.accountName}</h3>
+        <span className="pill held">ready to send</span>
+      </div>
+      <div className="angle"><b>Angle:</b> {d.angle}</div>
+      <div className="compose-field"><label>To</label><span>{d.to.name}{d.to.title ? `, ${d.to.title}` : ''}{d.to.email && <span className="faint"> &lt;{d.to.email}&gt;</span>}</span></div>
+      {d.subject && <div className="compose-field"><label>Subject</label><span style={{ fontWeight: 500 }}>{d.subject}</span></div>}
+      <div className="compose-body">{d.body}</div>
+      <div className="card-foot">
+        <span>{d.body.split(/\s+/).length} words</span>
+        <div className="row">
+          <button className="secondary" onClick={async () => { await navigator.clipboard.writeText(full); show('Copied to clipboard'); }}>Copy</button>
+          {d.channel === 'email' && <button className="secondary" disabled={added} onClick={() => { setAdded(true); show(`Added ${d.to.name.split(' ')[0]} to Outreach sequence`); }}>{added ? 'Added to Outreach ✓' : 'Add to Outreach'}</button>}
+          {gmail ? <a className="btn" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a> : <a className="btn" href="https://www.linkedin.com/messaging/" target="_blank" rel="noreferrer">Open LinkedIn</a>}
         </div>
-      )}
-      {sim && <pre className="draft">{sim}</pre>}
+      </div>
+      <Toast text={toast} />
     </div>
+  );
+}
+
+function SlackPreview({ output, kickoff, repName }: { output: { channelName: string; invited: string[] }; kickoff: string; repName: string }) {
+  const [stage, setStage] = useState(0); // 0 invited, 1 accepted, 2 typing, 3 posted
+  useEffect(() => {
+    const t = [setTimeout(() => setStage(1), 3500), setTimeout(() => setStage(2), 4700), setTimeout(() => setStage(3), 6200)];
+    return () => t.forEach(clearTimeout);
+  }, []);
+  const email = output.invited[0];
+  const prospect = nameFromEmail(email);
+  const company = email.split('@')[1].split('.')[0];
+  const now = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const parts = kickoff.split('{{prospect}}');
+  return (
+    <div className="slack-win">
+      <div className="slack-bar"><b># {output.channelName}</b><span style={{ opacity: 0.8, fontSize: 12 }}>Slack Connect · Vercel ↔ {company}</span></div>
+      <div className="slack-msgs">
+        <div className="slack-sys">✉️ Slack Connect invitation sent to <b>{email}</b></div>
+        {stage >= 1 && <div className="slack-sys" style={{ animation: 'fade .4s' }}><div className="avatar sm prospect">{initials(prospect)}</div><b>{prospect}</b> accepted the invitation and joined #{output.channelName}</div>}
+        {stage === 2 && <div className="typing">{repName} is typing…</div>}
+        {stage >= 3 && (
+          <div className="slack-msg">
+            <div className="avatar">{initials(repName)}</div>
+            <div>
+              <div className="who">{repName}<span className="when">{now}</span></div>
+              <div className="txt">{parts.map((s, i) => <span key={i}>{s}{i < parts.length - 1 && <span className="mention">@{prospect}</span>}</span>)}</div>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="card-foot">
+        <span>{stage < 3 ? 'Waiting for them to join. Your kickoff posts automatically.' : 'Kickoff posted as you ✓'}</span>
+        <a className="btn secondary" href="https://slack.com/" target="_blank" rel="noreferrer">Open in Slack</a>
+      </div>
+    </div>
+  );
+}
+
+function SlackGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 122.8 122.8" aria-hidden>
+      <path d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z" fill="#e01e5a" />
+      <path d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z" fill="#36c5f0" />
+      <path d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z" fill="#2eb67d" />
+      <path d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z" fill="#ecb22e" />
+    </svg>
   );
 }

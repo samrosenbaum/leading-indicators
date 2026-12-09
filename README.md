@@ -12,21 +12,39 @@ An agent that tells a Vercel rep where they stand on their weekly Leading Indica
 | New Vercel value → PG plays | `getRecentReleases` + weekday cron DM | `#edp-announcements` |
 | Competitor watch (e.g. Cloudflare pricing changes) | `getCompetitorNews` + weekday cron DM | AI Gateway Perplexity search, cached 12h |
 
-Every integration is optional. With nothing configured, the whole app runs on seeded demo data, so you can demo it on day one and turn on real sources one at a time. The header badges show which sources are live.
+## Demo mode (default)
+
+The app runs end to end with **no keys and no connections**:
+
+- A scripted "demo brain" (`lib/agent/demo-model.ts`) plugs into the real `ToolLoopAgent` as its language model. It routes each question to the right tools and writes the answer from their results. Tools, the approval gate, streaming and the UI all run exactly as they would in production.
+- The data (`lib/data/mock.ts`, `lib/agent/demo-content.ts`) is realistic but fictional: companies, contacts, signals, sequences, #edp-announcements posts and competitor news. Dates are generated relative to today, so the demo always looks current.
+- The Slack Connect flow runs in the UI: approve, the channel is created, the prospect "joins", and the kickoff appears as the rep.
+
+Set `AGENT_MODE=live` (plus `AI_GATEWAY_API_KEY`) to swap in a real model. Any integration you configure then replaces its demo data.
+
+### Demo script (about 5 minutes)
+
+1. **"How am I doing this week?"** Scorecard: 6/10, at risk, with the meeting list, the trend and the touch math.
+2. **"Who should I reach out to?"** Top 5 accounts ranked by signal, with why now, angle and persona for each.
+3. **"Draft outreach for my #1 account"** Ready-to-send email + LinkedIn DM with Copy / Add to Outreach / Open in Gmail.
+4. **"Open a Slack Connect channel"** Approve, then watch the prospect join and the kickoff post as the rep.
+5. **"What's working for top reps?"** Sequence reply rates, top reps vs. the median, and 3 habits to steal.
+6. **"Plays from new releases"** and **"Competitor news"** turn #edp-announcements and competitor moves into plays for specific accounts.
+7. **"Help me get to 10 this week"** pulls it all together into a day-by-day plan.
 
 ## Run it
 
 ```bash
 pnpm install
-cp .env.example .env.local   # add AI_GATEWAY_API_KEY at minimum
-pnpm dev                     # http://localhost:3000
+pnpm dev          # http://localhost:3000, demo mode, no keys needed
 ```
 
-Checks that need no keys:
+Checks:
 
 ```bash
-pnpm smoke        # every service, on whatever sources are configured
-pnpm test:agent   # agent loop + approval gate with a scripted mock model
+pnpm test:demo    # every demo prompt through the real agent
+pnpm test:agent   # agent loop + approval gate
+pnpm smoke        # every service
 pnpm typecheck
 ```
 
@@ -41,7 +59,7 @@ app/
   api/cron/edp-scan            weekdays: #edp-announcements → PG plays → DM rep
   api/cron/competitor-scan     weekdays: web scan → items that touch the rep's book → DM rep
 lib/
-  agent/                       agent + instructions (the playbook lives here)
+  agent/                       agent, instructions, demo brain + demo playbook content
   tools/                       tool definitions (thin, call services)
   services/                    business logic: pacing, account scoring, playbook, releases, competitors
   data/sources/                adapters: index-mcp, salesforce, google-calendar, warehouse, outreach

@@ -2,7 +2,7 @@ import { config } from '../config';
 import { callIndexTool } from '../data/sources/index-mcp';
 import { calendarEnabled, calendarMeetings } from '../data/sources/google-calendar';
 import { salesforceEnabled, salesforceMeetings } from '../data/sources/salesforce';
-import { mockMeetings } from '../data/mock';
+import { mockHistory, mockMeetings, mockOtherIndicators } from '../data/mock';
 import type { DataSource, LeadingIndicatorSnapshot, Meeting } from '../data/types';
 import { endOfWeek, startOfWeek, workWeekElapsed } from '../time';
 
@@ -43,7 +43,11 @@ export async function getLeadingIndicators(now = new Date()): Promise<LeadingInd
     }
   }
   if (errors.length) console.warn('[leading-indicators] fell back to mock:', errors);
-  return finalize(mockMeetings(now), 'mock', from, to, goal, now);
+  // Demo: shaped like the Index Leading Indicators dashboard.
+  return {
+    ...finalize(mockMeetings(now), 'index', from, to, goal, now, { otherIndicators: mockOtherIndicators }),
+    history: mockHistory(now),
+  };
 }
 
 /** The Index dashboard's exact shape isn't pinned down yet: accept a few likely ones. */

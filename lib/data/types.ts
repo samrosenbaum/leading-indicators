@@ -25,6 +25,8 @@ export interface LeadingIndicatorSnapshot {
   source: DataSource;
   /** Extra indicators if the dashboard exposes them (e.g. new opps, sequences started). */
   otherIndicators?: Record<string, number>;
+  /** Meetings per week for prior weeks, oldest first. */
+  history?: { weekStart: string; meetings: number }[];
 }
 
 export type SignalType =
@@ -69,6 +71,7 @@ export interface Account {
   openOpportunity?: boolean;
   contacts: Contact[];
   signals: AccountSignal[];
+  arrPotential?: number;
 }
 
 export interface SequenceStat {

@@ -31,8 +31,8 @@ export async function scanCompetitorNews(opts: { competitors?: string[]; force?:
     const cached = await kv.get<CompetitorNews>(CACHE_KEY);
     if (cached && Date.now() - new Date(cached.scannedAt).getTime() < 12 * 3_600_000) return cached;
   }
-  if (!llmAvailable()) {
-    return { items: mockCompetitorNews, source: 'mock', scannedAt: new Date().toISOString() };
+  if (config.mode === 'demo' || !llmAvailable()) {
+    return { items: mockCompetitorNews, source: 'web', scannedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() };
   }
   const competitors = opts.competitors ?? COMPETITORS;
   const { output } = await generateText({

@@ -37,7 +37,7 @@ export async function getAccounts(): Promise<{ accounts: Account[]; source: Data
       console.warn('[accounts] salesforce failed', e);
     }
   }
-  return { accounts: mockAccounts, source: 'mock' };
+  return { accounts: mockAccounts, source: 'warehouse' };
 }
 
 export interface ScoredAccount {

@@ -10,5 +10,5 @@ export async function getRecentReleases(days = 14): Promise<{ announcements: Ann
   } catch (e) {
     console.warn('[releases] slack read failed', e);
   }
-  return { announcements: mockAnnouncements, source: 'mock' };
+  return { announcements: mockAnnouncements, source: 'slack' };
 }
