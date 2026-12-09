@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createLeadingIndicatorsAgent } from '../lib/agent';
 
 const cases: [string, string, RegExp][] = [
-  ['status', 'How am I doing on my leading indicators this week?', /\/ 10 meetings/],
+  ['status', 'How am I doing on my leading indicators this week?', /First meetings booked: \d+ this week/],
   ['accounts', 'Top 5 accounts I should reach out to this week', /Why now/],
   ['draft', 'Draft me an email and a LinkedIn DM for my #1 account', /Both drafts/],
   ['draft-named', 'Write an email to BrightPath', /Both drafts/],
@@ -14,13 +14,14 @@ const cases: [string, string, RegExp][] = [
   ['working', "What's working for the top reps?", /3 things to steal/],
   ['releases', 'Any new releases in #edp-announcements?', /edp-announcements/],
   ['competitors', 'What competitor news can I use?', /Competitor watch/],
-  ['plan', 'Help me get to 10 meetings this week', /Tomorrow/],
+  ['plan', 'Help me hit my number this week', /The math/],
+  ['plan-legacy', 'Help me get to 10 meetings this week', /The math/],
   ['plays', 'What plays are working across other teams?', /proven plays match/],
   ['run-play', 'Run the "Cloudflare pricing → side-by-side cost model" play on my matched accounts', /queued the rest of the play/],
   ['run-play-2', 'Run the "Security-led entry for regulated industries" play on my matched accounts', /Ran \*\*Security/],
   ['run-motion', 'Run the "Open Slack Connect on the first reply" play on my matched accounts', /runs on replies/],
   ['releases-still', 'Any new releases in #edp-announcements I can build PG plays around?', /edp-announcements/],
-  ['greeting', 'hi', /6 of 10/],
+  ['greeting', 'hi', /first meetings\*\* this week/],
   ['help', 'what can you do?', /Leading Indicators coach/],
 ];
 

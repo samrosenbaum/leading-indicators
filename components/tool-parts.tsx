@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { fmt, money, paceLabel, pct } from '@/lib/format';
 import type { LeadingIndicatorsUIMessage } from '@/lib/agent';
 
 type Part = LeadingIndicatorsUIMessage['parts'][number];
@@ -36,7 +37,8 @@ function useToast() {
   return [t, show] as const;
 }
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const fmtDate = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
+const fmtDay = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
 const nameFromEmail = (e: string) => e.split('@')[0].split('.').map((s) => s[0].toUpperCase() + s.slice(1)).join(' ');
 const initials = (n: string) => n.split(' ').map((p) => p[0]).slice(0, 2).join('');
 
@@ -51,33 +53,63 @@ export function ToolPart({ part, onApproval, repName }: { part: Part; onApproval
     case 'tool-getLeadingIndicators': {
       if (p.state !== 'output-available') break;
       const s = p.output;
+      const q = s.quarter;
       return (
         <div className="card">
           <div className="card-head">
-            <h3>Meetings this week</h3>
-            <span className={`pill ${s.pace}`}>{s.pace.replace('-', ' ')}</span>
+            <h3>Leading Indicators · this week</h3>
+            <span className="faint">{q.label} week {q.week} of {q.weeks} · {Math.round(s.elapsed * 100)}% of the work week gone</span>
           </div>
-          <div className="card-body">
-            <div className="row" style={{ alignItems: 'baseline' }}>
-              <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em' }}>{s.projected}<span className="faint" style={{ fontSize: 16 }}> / {s.goal}</span></span>
-              <span className="muted">{s.held} held · {s.scheduled} booked · {s.gap} to goal</span>
-            </div>
-            <div className="slots">
-              {Array.from({ length: s.goal }, (_, i) => <span key={i} className={i < s.held ? 'held' : i < s.projected ? 'booked' : ''} />)}
-            </div>
-          </div>
-          <table>
+          <table className="scorecard">
+            <thead><tr><th>Indicator</th><th style={{ textAlign: 'right' }}>This week</th><th style={{ textAlign: 'right' }}>Plan by now</th><th style={{ textAlign: 'right' }}>Week plan / min</th><th style={{ textAlign: 'right' }}>QTD avg / wk</th><th></th></tr></thead>
             <tbody>
-              {s.meetings.map((m) => (
-                <tr key={m.id}>
-                  <td style={{ width: 110 }} className="muted">{fmtDay(m.start)}</td>
-                  <td>{m.title}<div className="faint">{m.externalAttendees.join(', ')}</div></td>
-                  <td style={{ textAlign: 'right' }}><span className={`pill ${m.status}`}>{m.status === 'scheduled' ? 'booked' : m.status}</span></td>
+              {s.indicators.map((i) => (
+                <tr key={i.key}>
+                  <td style={{ fontWeight: 500 }}>{i.label}</td>
+                  <td style={{ textAlign: 'right' }}>{fmt(i, i.week)}{i.scheduled ? <span className="faint"> +{i.scheduled} cal</span> : null}</td>
+                  <td style={{ textAlign: 'right' }} className="muted">{i.unit === 'pct' ? '-' : fmt(i, i.planByNow)}</td>
+                  <td style={{ textAlign: 'right' }} className="muted">{fmt(i, i.plan)}{i.min !== undefined ? ` / ${fmt(i, i.min)}` : ''}</td>
+                  <td style={{ textAlign: 'right' }} className="muted">{i.unit === 'pct' ? `${fmt(i, i.week)} QTD` : i.qtdPerWeek !== undefined ? fmt(i, i.unit === 'usd' ? i.qtdPerWeek : Math.round(i.qtdPerWeek * 10) / 10) : '-'}</td>
+                  <td style={{ textAlign: 'right' }}><span className={`pill ${i.pace}`}>{paceLabel(i.pace)}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="card-foot"><span>Source: Index · Leading Indicators dashboard</span><span>Counts meetings with external attendees</span></div>
+          <div className="card-body">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span>{q.label} forecast: <b>{money(q.projectedBookings)}</b> of {money(q.quota)} commit ({pct(q.projectedPctOfQuota)}) · plan {money(q.planBookings)}</span>
+              <span className="faint">pipeline pace ÷ 3x coverage</span>
+            </div>
+          </div>
+          {s.booked.length > 0 && (
+            <>
+              <div className="card-head" style={{ borderTop: '1px solid var(--border)' }}><h3>First meetings booked this week</h3><span className="faint">{s.booked.length} booked</span></div>
+              <table>
+                <tbody>
+                  {s.booked.map((b) => (
+                    <tr key={b.id}>
+                      <td style={{ width: 120, whiteSpace: 'nowrap' }} className="muted">{fmtDay(b.bookedAt)}</td>
+                      <td>{b.accountName}<div className="faint">{b.contact} · meeting {fmtDate(b.meetingAt)}</div></td>
+                      <td style={{ textAlign: 'right' }}><span className="chip">{b.via}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          <div className="card-head" style={{ borderTop: '1px solid var(--border)' }}><h3>First meetings on the calendar</h3><span className="faint">{s.firstMeetings.filter((m) => m.status === 'held').length} held · {s.firstMeetings.filter((m) => m.status === 'scheduled').length} to go</span></div>
+          <table>
+            <tbody>
+              {s.firstMeetings.map((m) => (
+                <tr key={m.id}>
+                  <td style={{ width: 120, whiteSpace: 'nowrap' }} className="muted">{fmtDay(m.start)}</td>
+                  <td>{m.title}<div className="faint">{m.externalAttendees.join(', ')}</div></td>
+                  <td style={{ textAlign: 'right' }}><span className={`pill ${m.status}`}>{m.status === 'scheduled' ? 'upcoming' : m.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-foot"><span>Source: Index · Leading Indicators dashboard</span><span>Plan: $600K/qtr pace, 109% of $550K commit</span></div>
         </div>
       );
     }

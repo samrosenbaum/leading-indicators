@@ -46,8 +46,8 @@ assert.ok(names.includes('getTopAccounts'), 'top accounts ran');
 assert.ok(names.includes('presentDraft'), 'draft presented');
 assert.ok(!names.includes('createSharedSlackChannel'), 'slack channel must wait for approval');
 
-const li = results.find((r) => r.toolName === 'getLeadingIndicators')!.output as { goal: number; projected: number };
-assert.equal(li.goal, 10);
+const li = results.find((r) => r.toolName === 'getLeadingIndicators')!.output as { indicators: { key: string; plan: number }[] };
+assert.equal(li.indicators.find((i) => i.key === 'firstMeetingsBooked')?.plan, 10.8);
 const draft = results.find((r) => r.toolName === 'presentDraft')!.output as { mailto?: string };
 assert.match(draft.mailto ?? '', /^mailto:priya%40quanta\.example/);
 

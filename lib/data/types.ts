@@ -8,25 +8,78 @@ export interface Meeting {
   externalAttendees: string[];
   source: DataSource;
   status: 'held' | 'scheduled' | 'cancelled';
+  kind?: 'first' | 'follow-up' | 'customer';
+}
+
+/** A first meeting booked this week (the meeting itself is usually next week). */
+export interface BookedMeeting {
+  id: string;
+  accountName: string;
+  contact: string;
+  bookedAt: string;
+  meetingAt: string;
+  via: string;
+}
+
+export interface Sqo {
+  id: string;
+  accountName: string;
+  amount: number;
+  createdAt: string;
+  stage: string;
+}
+
+export type Pace = 'ahead' | 'on-track' | 'behind' | 'at-risk';
+
+export type IndicatorKey = 'firstMeetingsBooked' | 'firstMeetingsHeld' | 'sqos' | 'pipeline' | 'sqoToStage2' | 'totalMeetings';
+
+export interface Indicator {
+  key: IndicatorKey;
+  label: string;
+  unit: 'count' | 'usd' | 'pct';
+  /** Week-to-date actual (for held/total meetings: held so far). */
+  week: number;
+  /** Still on the calendar this week (meeting indicators only). */
+  scheduled?: number;
+  /** Full-week plan pace and the minimum to hit commit. */
+  plan: number;
+  min?: number;
+  /** Where plan pace says you should be by now. */
+  planByNow: number;
+  minByNow?: number;
+  pace: Pace;
+  /** Quarter to date. */
+  qtd?: number;
+  qtdPerWeek?: number;
+  quarterPlan?: number;
 }
 
 export interface LeadingIndicatorSnapshot {
   repEmail: string;
   weekStart: string;
   weekEnd: string;
-  goal: number;
-  held: number;
-  scheduled: number;
-  /** held + scheduled (not cancelled) */
-  projected: number;
-  gap: number;
-  pace: 'ahead' | 'on-track' | 'behind' | 'at-risk';
-  meetings: Meeting[];
   source: DataSource;
-  /** Extra indicators if the dashboard exposes them (e.g. new opps, sequences started). */
-  otherIndicators?: Record<string, number>;
-  /** Meetings per week for prior weeks, oldest first. */
-  history?: { weekStart: string; meetings: number }[];
+  /** Fraction of the work week elapsed (0-1). */
+  elapsed: number;
+  workDaysLeft: number;
+  quarter: {
+    label: string;
+    week: number;
+    weeks: number;
+    quota: number;
+    planBookings: number;
+    /** Bookings the rep's QTD pipeline pace implies for the quarter. */
+    projectedBookings: number;
+    projectedPctOfQuota: number;
+  };
+  indicators: Indicator[];
+  /** First meetings on this week's calendar. */
+  firstMeetings: Meeting[];
+  booked: BookedMeeting[];
+  sqos: Sqo[];
+  activity?: { outboundTouches: number; replyRate: number };
+  /** First meetings booked per week for prior weeks, oldest first. */
+  history?: { weekStart: string; booked: number }[];
 }
 
 export type SignalType =
@@ -88,6 +141,7 @@ export interface SequenceStat {
 
 export interface RepBenchmark {
   repName: string;
+  /** First meetings booked per week, 4-week average. */
   meetingsLast4WeeksAvg: number;
   touchesPerWeek: number;
   channelMix: Record<'email' | 'linkedin' | 'phone' | 'slack-connect' | 'event', number>;

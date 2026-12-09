@@ -14,7 +14,10 @@ async function main() {
   console.log('integrations', integrationStatus());
 
   const li = await getLeadingIndicators();
-  console.log(`\nLeading Indicators (${li.source}): ${li.held} held + ${li.scheduled} scheduled = ${li.projected}/${li.goal} → ${li.pace}, gap ${li.gap}`);
+  console.log(`
+Leading Indicators (${li.source}), ${li.quarter.label} week ${li.quarter.week}:`);
+  for (const i of li.indicators) console.log(`  ${i.label}: ${i.week}${i.scheduled !== undefined ? ` +${i.scheduled}` : ''} (plan by now ${i.planByNow.toFixed(1)}) → ${i.pace}`);
+  console.log(`  Forecast: $${li.quarter.projectedBookings} (${Math.round(li.quarter.projectedPctOfQuota * 100)}% of commit)`);
 
   const { ranked, source } = await topAccounts(5);
   console.log(`\nTop 5 accounts (${source}):`);

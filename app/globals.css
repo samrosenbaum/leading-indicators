@@ -48,7 +48,28 @@ code, .mono { font-family: var(--font-geist-mono), ui-monospace, monospace; }
 .greeting h1 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 2px; font-weight: 600; }
 .greeting p { margin: 0 0 20px; color: var(--muted); }
 
-.kpis { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+.kpis { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.meter { position: relative; height: 8px; background: #ededed; border-radius: 4px; margin: 10px 0 6px; }
+.meter .fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--green-solid); }
+.meter .fill.behind { background: #f5a623; }
+.meter .fill.at-risk { background: #e5484d; }
+.meter .fill.booked { background: repeating-linear-gradient(-45deg, #9fdcb2, #9fdcb2 3px, #c8ecd3 3px, #c8ecd3 6px); border-radius: 0 4px 4px 0; }
+.meter .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); border-radius: 1px; }
+.meter .tick.now { background: #9a9a9a; }
+.quarter { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); margin-bottom: 28px; font-size: 13px; }
+.quarter .q-head, .quarter .q-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); }
+.quarter .q-head b { color: var(--text); }
+.quarter .q-foot { font-size: 12px; color: var(--faint); }
+.quarter .q-foot b { color: var(--muted); }
+.quarter b.ok { color: var(--green-solid); }
+.quarter b.warn { color: #c27c0e; }
+.q-bar { position: relative; height: 8px; background: #ededed; border-radius: 4px; margin: 10px 0 8px; }
+.q-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.q-bar i.ok { background: var(--green-solid); }
+.q-bar i.warn { background: #f5a623; }
+.q-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #9a9a9a; }
+.q-bar b.plan { background: var(--text); }
+.scorecard td, .scorecard th { font-variant-numeric: tabular-nums; }
 .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
 .kpi .label { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
 .kpi .value { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }

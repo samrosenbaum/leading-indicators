@@ -23,7 +23,7 @@ async function conversation(name: string, turns: [string, RegExp][]) {
 
 console.log('Yes-chain from status');
 await conversation('yes-chain', [
-  ['How am I doing this week?', /\/ 10 meetings/],
+  ['How am I doing this week?', /First meetings booked: \d+ this week/],
   ['yes', /best bets this week/],
   ['yes', /Quanta Commerce/],
   ['sure', /APPROVAL .*quantacommerce/],
@@ -41,7 +41,7 @@ await conversation('pronoun-draft', [
 ]);
 console.log('Peers, plays, negatives, off-script');
 await conversation('peer', [
-  ['how many meetings did Jordan book last week?', /Jordan Park\*\* is averaging/],
+  ['how many meetings did Jordan book last week?', /Jordan Park\*\* is booking/],
   ['yes', /Ran \*\*Usage spike/],
   ['yes', /APPROVAL .*nimbus/],
 ]);
@@ -62,7 +62,7 @@ await conversation('competitors-yes', [
   ['ok', /Priya/],
 ]);
 await conversation('plan-yes', [
-  ['help me get to 10 meetings this week', /Tomorrow/],
+  ['help me hit my number this week', /The math/],
   ['yes', /Quanta Commerce/],
 ]);
 await conversation('negatives', [
@@ -76,6 +76,6 @@ await conversation('second', [
 ]);
 await conversation('off-script', [
   ['what is the weather in tokyo', /don't have data on that/],
-  ['hi', /6 of 10/],
+  ['hi', /first meetings\*\* this week/],
 ]);
 console.log('\nAll conversations passed.');

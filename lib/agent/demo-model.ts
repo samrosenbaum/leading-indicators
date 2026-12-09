@@ -8,6 +8,8 @@ import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { mockAccounts } from '../data/mock';
 import type { Account, Announcement, LeadingIndicatorSnapshot, RepBenchmark, SequenceStat } from '../data/types';
+import { getLeadingIndicators, indicator } from '../services/leading-indicators';
+import { fmt } from '../format';
 import { config } from '../config';
 import { topAccounts } from '../services/accounts';
 import { ACCOUNT_PLAYS, PRIMARY_PLAY, RELEASE_PLAYS, TEMPLATE_VARS } from './demo-content';
@@ -28,7 +30,9 @@ const usage = {
 };
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
-const money = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${n}`);
+const money = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${n}`);
+/** Signal-led outreach: ~20% reply, about half of replies book → ~10 touches per first meeting. */
+const TOUCHES_PER_MEETING = 10;
 const firstName = () => config.rep.name.split(' ')[0];
 
 // ---------------------------------------------------------------------------
@@ -48,9 +52,9 @@ function classify(text: string): Intent {
   if (/\bplays?\b|playbook|across (other )?teams|replicate/.test(t)) return 'plays';
   if (/competitor|cloudflare|netlify|amplify|akamai|news/.test(t)) return 'competitors';
   if (/working|top reps|sequence|best reps|differently|strateg|copy what/.test(t)) return 'working';
-  if (/plan|get to 10|close the gap|hit (my|the) (goal|number)|numbers up|get my numbers|help me get/.test(t)) return 'plan';
+  if (/plan\b|get to 10|close the gap|hit (my|the) (goal|number|plan)|my number\b|numbers up|get my numbers|help me get|beat my/.test(t)) return 'plan';
   if (/account|reach out|who should|prospect|target|top \d|top five/.test(t)) return 'accounts';
-  if (/how am i|leading indicator|my pace|my meetings|meetings this week|this week|status|my numbers|where do i stand|on track/.test(t)) return 'status';
+  if (/how am i|leading indicator|my pace|my meetings|meetings this week|this week|status|my numbers|where do i stand|on track|\bsqos?\b|pipeline|quota|forecast|commit|first meetings|my quarter|stage 2/.test(t)) return 'status';
   if (accountInText(t)) return 'account';
   if (/what can you|help|how does this work|what do you do/.test(t)) return 'help';
   return 'unknown';
@@ -128,19 +132,22 @@ Want me to draft outreach for your #2 account next?`,
 
     case 'peer':
       if (!has('getWhatsWorking')) return { calls: [{ toolName: 'getWhatsWorking', input: {} }] };
-      return { text: peerText(userText) };
+      return { text: peerText(userText, await getLeadingIndicators()) };
 
     case 'negative':
-      return { text: `No problem. A few other things I can do from here:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"What plays are working across other teams?"**\n- **"Help me get to ${config.weeklyMeetingGoal} this week"** for a day-by-day plan` };
+      return { text: `No problem. A few other things I can do from here:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"What plays are working across other teams?"**\n- **"Help me hit my number this week"** for a day-by-day plan` };
 
     case 'thanks':
       return { text: `Anytime, ${firstName()}. Want me to pull your top 5 accounts for this week next?` };
 
     case 'greeting':
-      return { text: `Hey ${firstName()} 👋 You're at **6 of ${config.weeklyMeetingGoal}** meetings this week. Want me to pull the 5 accounts with the strongest signals so we can close the gap?` };
+    {
+      const b = indicator(await getLeadingIndicators(), 'firstMeetingsBooked');
+      return { text: `Hey ${firstName()} 👋 You've booked **${b.week} first meetings** this week against a plan pace of ${fmt(b, b.planByNow)}. Want me to pull the 5 accounts with the strongest signals so we can close the gap?` };
+    }
 
     case 'no-offer':
-      return { text: `Happy to. Here's where I'd go next:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"Run the Cloudflare pricing play"**, the newest play that fits your book\n- **"Help me get to ${config.weeklyMeetingGoal} this week"** for a day-by-day plan` };
+      return { text: `Happy to. Here's where I'd go next:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"Run the Cloudflare pricing play"**, the newest play that fits your book\n- **"Help me hit my number this week"** for a day-by-day plan` };
 
     case 'unknown':
       return { text: `I don't have data on that in this workspace yet. I can see your meetings and pace, account signals, Outreach sequences, the rep leaderboard, the plays library, #edp-announcements, and competitor news.\n\nTry **"Who should I reach out to?"**, **"What about BrightPath?"**, or **"What is Jordan doing differently?"**` };
@@ -182,7 +189,7 @@ Want me to draft outreach for your #2 account next?`,
       return {
         text: `I'm your Leading Indicators coach. I can:
 
-- **Check your week.** Meetings held and booked against your goal of ${config.weeklyMeetingGoal}, and whether you're on pace.
+- **Check your Leading Indicators.** First meetings booked and held, SQOs, pipeline and Stage 2 conversion against plan pace, plus where your quarter lands.
 - **Pick your top 5 accounts** from this week's buying signals, with the angle for each.
 - **Draft emails and LinkedIn DMs** you can send right away.
 - **Open a Slack Connect channel** with a prospect and post your kickoff message when they join.
@@ -190,7 +197,7 @@ Want me to draft outreach for your #2 account next?`,
 - **Turn new releases** from #edp-announcements into plays.
 - **Flag competitor news** you can use.
 
-Try: *"Help me get to ${config.weeklyMeetingGoal} meetings this week."*`,
+Try: *"Help me hit my number this week."*`,
       };
   }
 }
@@ -203,17 +210,37 @@ type WorkingOut = { sequences: SequenceStat[]; repBenchmarks: RepBenchmark[] };
 type CompetitorOut = { items: { competitor: string; headline: string; summary: string; salesAngle?: string }[] };
 
 function statusText(s: LeadingIndicatorSnapshot) {
-  const remainingDays = Math.max(1, 5 - ((new Date().getDay() + 6) % 7));
-  const touchesNeeded = Math.ceil(s.gap / 0.2 / 0.45); // ~45% reply→meeting on signal-led outreach, ~20% reply rate
-  const last = s.history?.at(-1)?.meetings;
-  const avg = s.history?.length ? s.history.reduce((a, h) => a + h.meetings, 0) / s.history.length : undefined;
-  return `**${s.held} held + ${s.scheduled} booked = ${s.projected} / ${s.goal} meetings** this week. You're **${s.pace.replace('-', ' ')}**${s.gap ? `, ${s.gap} short of goal` : ''}.
+  const b = indicator(s, 'firstMeetingsBooked');
+  const h = indicator(s, 'firstMeetingsHeld');
+  const q = indicator(s, 'sqos');
+  const p = indicator(s, 'pipeline');
+  const st = indicator(s, 'sqoToStage2');
+  const t = indicator(s, 'totalMeetings');
+  const P = (x: string) => { const w = x.replace('-', ' '); return `**${w[0].toUpperCase() + w.slice(1)}**`; };
+  const toPlan = Math.max(0, Math.ceil(b.plan - b.week));
+  const toMin = Math.max(0, Math.ceil(b.min! - b.week));
+  const pipeGap = Math.max(0, p.plan - p.week);
+  const days = s.workDaysLeft;
+  const avgDeal = q.week ? p.week / q.week : 0;
+  const qtr = s.quarter;
+  const floorMiss = [b.qtdPerWeek! < b.min! && `${b.qtdPerWeek!.toFixed(1)} first meetings booked`, p.qtdPerWeek! < p.min! && `${money(p.qtdPerWeek!)} pipeline`].filter(Boolean);
 
-${s.gap ? `With about ${remainingDays} working day${remainingDays > 1 ? 's' : ''} left, you need to book **${s.gap} more**. If you reach out on fresh signals (around a 20% reply rate, and about half of replies turn into a meeting), that's **about ${touchesNeeded} targeted touches**. Aim for most of them today and tomorrow, since meetings booked this late usually land next week.` : 'You hit the goal. Keep booking for next week so Monday starts strong.'}
+  return `**First meetings booked: ${b.week} this week vs. ${fmt(b, b.planByNow)} plan pace by now.** You're ${P(b.pace).toLowerCase()}. Plan for the week is ${b.plan}; ${b.min} is the floor to hit commit.
 
-${avg !== undefined ? `**Trend:** your 4-week average is ${avg.toFixed(1)}; last week was ${last}. ` : ''}${s.otherIndicators ? `**Other indicators:** ${money(s.otherIndicators.pipelineGenerated)} pipeline generated, ${s.otherIndicators.newOpportunities} new opps, ${s.otherIndicators.outboundTouches} outbound touches at a ${pct(s.otherIndicators.replyRate)} reply rate.` : ''}
+- **First meetings booked:** ${b.week} (plan ${b.plan}, min ${b.min}). ${P(b.pace)}
+- **First meetings held:** ${h.week} held + ${h.scheduled} on the calendar = ${h.week + h.scheduled!} (plan ${h.plan}, min ${h.min}). ${P(h.pace)}
+- **SQOs created:** ${q.week} (plan pace ${fmt(q, q.planByNow)}). ${P(q.pace)}${avgDeal ? `, but they average ${money(avgDeal)}` : ''}
+- **Pipeline created:** ${money(p.week)} (plan pace ${money(p.planByNow)}, ${money(p.plan)} for the week). ${P(p.pace)}
+- **SQO → Stage 2:** ${pct(st.week)} QTD vs. ${pct(st.plan)} plan.
+- **Total meetings:** ${t.week + t.scheduled!} this week including follow-ups and customer meetings (plan ~${t.plan}).
 
-Your reply rate is the lever. The top reps are at 17–21% because they lead with a signal. **Want me to pull the 5 accounts with the strongest signals right now?**`;
+**This week's calendar is fine. Next week's isn't.** The first meetings you book now are the ones you hold next week, and that's where you're short.
+
+**${qtr.label}, week ${qtr.week} of ${qtr.weeks}:** ${floorMiss.length ? `you're averaging ${floorMiss.join(' and ')} a week, under the commit floor (${b.min} and ${money(p.min!)}). ` : ''}At your quarter's pipeline pace you book about **${money(qtr.projectedBookings)}, ${pct(qtr.projectedPctOfQuota)} of your ${money(qtr.quota)} commit**. Plan pace gets you ${money(qtr.planBookings)}.
+
+${toPlan ? `**What closes it:** ${toPlan} more first meetings by Friday gets you to plan (${toMin} to stay above the floor), plus ${money(pipeGap)} more pipeline. Signal-led outreach books about 1 meeting per ${TOUCHES_PER_MEETING} touches (~20% reply, half of replies book), so that's **~${toPlan * TOUCHES_PER_MEETING} targeted touches over ${days || 1} day${days === 1 ? '' : 's'}**. You're at ${s.activity?.outboundTouches ?? 0} so far at a ${pct(s.activity?.replyRate ?? 0)} reply rate; leading with signals is how the top reps get 17–21%.` : `**You're at plan pace on first meetings.** Keep booking so next week starts full${pipeGap ? `, and find ${money(pipeGap)} more pipeline this week` : ''}.`}
+
+**Want me to pull the 5 accounts with the strongest signals right now?**`;
 }
 
 function accountsText(out: TopAccountsOut) {
@@ -266,9 +293,9 @@ function workingText(w: WorkingOut) {
 **Sequences.** Every sequence that leads with a signal beats the generic ones. **${top.name}** gets ${pct(top.replyRate)} replies and ${pct(top.meetingRate)} meetings${generic ? `, while **${generic.name}** gets ${pct(generic.replyRate)}` : ''}. What the winners have in common: 3–4 steps, the signal in the first sentence, and a 15-minute ask.
 
 **Top reps vs. the team median**
-- **${best.repName}** averages ${best.meetingsLast4WeeksAvg} meetings/week on ${best.touchesPerWeek} touches. ${best.notableHabits.join('; ')}.
-- **${second.repName}** averages ${second.meetingsLast4WeeksAvg}/week. ${second.notableHabits.join('; ')}.
-${median ? `- **Median** is ${median.meetingsLast4WeeksAvg}/week: ${Math.round(median.channelMix.email * 100)}% email, ${median.notableHabits.join('; ').toLowerCase()}.` : ''}
+- **${best.repName}** books ${best.meetingsLast4WeeksAvg} first meetings a week on ${best.touchesPerWeek} touches. ${best.notableHabits.join('; ')}.
+- **${second.repName}** books ${second.meetingsLast4WeeksAvg} a week. ${second.notableHabits.join('; ')}.
+${median ? `- **Median** is ${median.meetingsLast4WeeksAvg} a week, under the 9.9 commit floor: ${Math.round(median.channelMix.email * 100)}% email, ${median.notableHabits.join('; ').toLowerCase()}.` : ''}
 
 **3 things to steal this week**
 1. **Block 8–10am every day for prospecting**, like ${best.repName.split(' ')[0]}. Prospecting only on Fridays means signals go stale before you act.
@@ -314,20 +341,39 @@ The **Cloudflare** news plus Quanta's 14 pricing-page visits this week is your h
 
 function planText(s: LeadingIndicatorSnapshot, top: TopAccountsOut) {
   const t = top.accounts;
+  const b = indicator(s, 'firstMeetingsBooked');
+  const p = indicator(s, 'pipeline');
+  const toPlan = Math.max(0, Math.ceil(b.plan - b.week));
+  const toMin = Math.max(0, Math.ceil(b.min! - b.week));
+  const pipeGap = Math.max(0, p.plan - p.week);
+  const touches = Math.max(toPlan, 3) * TOUCHES_PER_MEETING;
   const line = (a: TopAccountsOut['accounts'][number], i: number) =>
     `${i + 1}. **${a.name}**: ${ACCOUNT_PLAYS[a.id]?.action ?? `Signal-led email to ${a.contacts[0]?.name ?? 'the main contact'}.`}`;
-  return `**Where you are:** ${s.projected} / ${s.goal}, **${s.pace.replace('-', ' ')}**. You need **${s.gap} more meetings**. Here's the plan to get there:
+  const days = s.workDaysLeft;
+  const day2 = days >= 2 ? 'Tomorrow' : 'Monday morning';
+  const top5 = t.length * 2 * 2;
+  const playTouches = 24;
+  const rest = Math.max(0, touches - top5 - playTouches);
+  const biggest = mockAccounts.filter((a) => t.some((x) => x.id === a.id)).sort((x, y) => (y.arrPotential ?? 0) - (x.arrPotential ?? 0))[0];
 
-**Today (8–10am block)**
+  return `**Where you are:** ${b.week} first meetings booked vs. ${fmt(b, b.planByNow)} plan pace. ${toPlan ? `You need **${toPlan} more by Friday** to hit plan (${toMin} to stay above the commit floor)` : `You're at plan pace`}${pipeGap ? `, plus **${money(pipeGap)} more pipeline**` : ''}.
+
+**The math:** signal-led outreach gets ~20% replies and about half of those book, so it's **~${TOUCHES_PER_MEETING} touches per first meeting → ~${touches} touches** across the ${days || 1} working day${days === 1 ? '' : 's'} left.
+
+**Today · ~${top5} touches**
 
 ${t.slice(0, 3).map(line).join('\n')}
 
-**Tomorrow**
+**${day2} · ~${playTouches} touches**
 
 ${t.slice(3, 5).map((a, i) => line(a, i + 3)).join('\n')}
-6. LinkedIn follow-ups to everyone from today, plus a **Slack Connect channel** for anyone who replies.
+6. Run the **Cloudflare cost-model** and **Series B blitz** plays on the rest of your matched accounts.
 
-**Math:** 5 accounts × 2 personas × 2 channels = **about 20 targeted touches**. At the top reps' ~20% reply rate, that's about 4 replies, which gets you to ~${s.goal}.
+**Friday · ~${rest} touches**
+
+7. LinkedIn follow-ups to everyone from earlier in the week, and a **Slack Connect channel** for anyone who replies.
+
+**Pipeline:** ${biggest ? `**${biggest.name}** is a ${money(biggest.arrPotential ?? 0)} opportunity on its own. Booking the first meeting there and qualifying it` : 'Qualifying one larger opportunity'} covers the ${money(pipeGap)} gap by itself. Your SQO count is fine; your deal sizes are what's short.
 
 Want me to start with the ${t[0].name} drafts?`;
 }
@@ -349,7 +395,8 @@ ${plays.length ? `\n**Plays that fit:** ${plays.map((p) => p.name).join('; ')}\n
 Want me to draft outreach for ${account.name}?`;
 }
 
-function peerText(userText: string) {
+function peerText(userText: string, s: LeadingIndicatorSnapshot) {
+  const booked = indicator(s, 'firstMeetingsBooked');
   const t = userText.toLowerCase();
   const all = [...new Set(mockPlays.flatMap((p) => p.usedBy))];
   const repName = mockBenchmarks.find((b) => t.includes(b.repName.split(' ')[0].toLowerCase()))?.repName
@@ -360,17 +407,17 @@ function peerText(userText: string) {
   if (!repName) {
     const [a, b] = mockBenchmarks;
     return `**Top of the leaderboard (last 4 weeks)**
-- **${a.repName}**: ${a.meetingsLast4WeeksAvg} meetings/week on ${a.touchesPerWeek} touches. ${a.notableHabits[0]}.
-- **${b.repName}**: ${b.meetingsLast4WeeksAvg} meetings/week. ${b.notableHabits[0]}.
-- **Team median**: ${median.meetingsLast4WeeksAvg} meetings/week.
+- **${a.repName}**: ${a.meetingsLast4WeeksAvg} first meetings booked a week on ${a.touchesPerWeek} touches. ${a.notableHabits[0]}.
+- **${b.repName}**: ${b.meetingsLast4WeeksAvg} a week. ${b.notableHabits[0]}.
+- **Team median**: ${median.meetingsLast4WeeksAvg} a week. Plan pace is 10.8; the commit floor is 9.9.
 
-You're at **6 this week**. The biggest gap is consistency: both top reps prospect in a fixed daily block instead of in bursts.
+You've booked **${booked.week} this week**, and your quarter average is ${booked.qtdPerWeek?.toFixed(1)}. The biggest gap is consistency: both top reps prospect in a fixed daily block instead of in bursts.
 
 Want me to run the "Usage spike → Enterprise in 24 hours" play on your book?`;
   }
   const first = repName.split(' ')[0];
   const best = theirPlays.sort((x, y) => y.proof.meetings30d - x.proof.meetings30d)[0];
-  return `**${repName}**${bench ? ` is averaging **${bench.meetingsLast4WeeksAvg} meetings a week** over the last 4 weeks on about ${bench.touchesPerWeek} touches, vs. a team median of ${median.meetingsLast4WeeksAvg}` : ` shows up in ${theirPlays.length} of the plays in the library`}.${/last week|this week|book|how many/.test(t) && bench ? ` The leaderboard tracks 4-week averages, not single weeks, so that's the cleanest comparison.` : ''}
+  return `**${repName}**${bench ? ` is booking **${bench.meetingsLast4WeeksAvg} first meetings a week** over the last 4 weeks on about ${bench.touchesPerWeek} touches, vs. a team median of ${median.meetingsLast4WeeksAvg}` : ` shows up in ${theirPlays.length} of the plays in the library`}.${/last week|this week|book|how many/.test(t) && bench ? ` The leaderboard tracks 4-week averages, not single weeks, so that's the cleanest comparison.` : ''}
 
 ${bench ? `**What ${first} does differently**\n${bench.notableHabits.map((h) => `- ${h}`).join('\n')}\n\n**${first}'s top plays:** ${bench.topPlays.join('; ')}.` : ''}
 ${best ? `\n**${first}'s best play in the library:** ${best.name}. ${best.proof.meetings30d} meetings in 30 days, ${pct(best.proof.replyRate)} reply.\n\nWant me to run the "${best.name}" play on your book?` : ''}`;

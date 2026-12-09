@@ -11,7 +11,7 @@ import { createSharedChannel } from '../slack';
 
 export const getLeadingIndicatorsTool = tool({
   description:
-    "Get the rep's Leading Indicators for the current week: customer meetings held, scheduled, goal (10), gap, and pace. Use first whenever the rep asks how they're doing.",
+    "Get the rep's Leading Indicators for the current week against plan: first meetings booked (plan 10.8/wk, min 9.9), first meetings held (9.2, min 8.4), SQOs (3.7, min 3.4), pipeline ($137K, min $126K), SQO→Stage 2 (50%), total meetings (~23). Each has week-to-date actual, plan pace by now, pace, and quarter-to-date average, plus the quarter bookings forecast vs. the $550K commit. Use first whenever the rep asks how they're doing.",
   inputSchema: z.object({}),
   execute: async () => getLeadingIndicators(),
 });

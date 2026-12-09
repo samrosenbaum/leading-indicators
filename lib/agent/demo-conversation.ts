@@ -84,7 +84,7 @@ export function offerToCommand(lastAssistantText: string, lastAccount?: Account)
   if (/slack connect|shared channel/i.test(ask)) return `Open a shared Slack channel with ${target}`;
   if (/draft|email|outreach|dm\b|linkedin/i.test(ask)) return `Draft an email and a LinkedIn DM for ${target}`;
   if (/accounts/i.test(ask)) return 'Top 5 accounts I should reach out to this week';
-  if (/plan/i.test(ask)) return 'Help me get to 10 meetings this week';
+  if (/plan/i.test(ask)) return 'Help me hit my number this week';
   return undefined;
 }
 

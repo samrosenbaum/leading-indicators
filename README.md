@@ -31,8 +31,23 @@ Set `AGENT_MODE=live` (plus `AI_GATEWAY_API_KEY`) to swap in a real model. Any i
 4. **"Open a Slack Connect channel"** Approve, then watch the prospect join and the kickoff post as the rep.
 5. **"What's working for top reps?"** Sequence reply rates, top reps vs. the median, and 3 habits to steal.
 6. **"Plays from new releases"** and **"Competitor news"** turn #edp-announcements and competitor moves into plays for specific accounts.
-7. **"Help me get to 10 this week"** pulls it all together into a day-by-day plan.
+7. **"Help me hit my number"** pulls it all together into a day-by-day plan, with the touch math behind it.
 8. **Plays (sidebar)** is a library of what's working across teams, found automatically in Slack win threads, team meeting notes, call recordings, Salesforce and Outreach. Each play shows proof, steps, a template, its sources and the accounts in your book it fits. **Run on N accounts** drafts step 1 for each match and queues the rest of the cadence. The home screen flags the newest play that fits your book.
+
+## The plan behind the scorecard
+
+The per-rep plan pace below books ~$600K a quarter, 109% of the $550K committed quota. It lives in `lib/config.ts` (`plan`).
+
+| Leading indicator | Per rep per week | Per quarter | Minimum to hit commit |
+| --- | --- | --- | --- |
+| First meetings booked | 10.8 | 140 | 9.9 a week |
+| First meetings held | 9.2 | 119 | 8.4 a week |
+| SQOs created | 3.7 | 48 | 3.4 a week |
+| Pipeline created | $137K | $1.8M (3x quota) | $126K a week |
+| SQO to Stage 2 | 50% | | |
+| Total meetings (incl. follow-ups and customer meetings) | ~23 | | |
+
+Each indicator is judged against plan pace for the share of the work week gone (Pacific time): **ahead** at or above plan pace, **on track** at or above the commit minimum, **behind** within 25% of it, **at risk** below that. Meeting-held indicators are judged on where the week lands (held + still on the calendar). The quarter forecast is QTD pipeline pace × 13 weeks ÷ 3x coverage.
 
 ## Run it
 

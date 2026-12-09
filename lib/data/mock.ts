@@ -8,50 +8,108 @@ import type {
   Account,
   Announcement,
   CompetitorNewsItem,
+  BookedMeeting,
   Meeting,
   RepBenchmark,
   SequenceStat,
+  Sqo,
 } from './types';
-import { startOfWeek } from '../time';
+import { atWeekday, startOfWeek } from '../time';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
 
+const at = (now: Date, day: number, hour: number, minute = 0) => atWeekday(now, day, hour, minute).toISOString();
+const meetingStatus = (iso: string, now: Date): Meeting['status'] => (new Date(iso) < now ? 'held' : 'scheduled');
+
+/** First meetings on this week's calendar (plan: 9.2 held a week). */
 export function mockMeetings(now = new Date()): Meeting[] {
-  const monday = startOfWeek(now);
-  const at = (dayOffset: number, hour: number, minute = 0) => {
-    const d = new Date(monday);
-    d.setDate(d.getDate() + dayOffset);
-    d.setHours(hour, minute, 0, 0);
-    return d.toISOString();
-  };
-  const status = (iso: string): Meeting['status'] => (new Date(iso) < now ? 'held' : 'scheduled');
   const rows: Omit<Meeting, 'status'>[] = [
-    { id: 'm1', title: 'Northwind Retail <> Vercel | Discovery', start: at(0, 10), accountName: 'Northwind Retail', externalAttendees: ['k.osei@northwindretail.com', 'b.chen@northwindretail.com'], source: 'google-calendar' },
-    { id: 'm2', title: 'Lumen Health — Next.js performance review', start: at(0, 14, 30), accountName: 'Lumen Health', externalAttendees: ['jfarrell@lumenhealth.io'], source: 'google-calendar' },
-    { id: 'm3', title: 'Acme Fintech / Vercel intro', start: at(1, 11), accountName: 'Acme Fintech', externalAttendees: ['m.diaz@acmefintech.com'], source: 'google-calendar' },
-    { id: 'm4', title: 'Orbit Media — AI SDK working session', start: at(2, 9, 30), accountName: 'Orbit Media', externalAttendees: ['sam.w@orbitmedia.co', 'r.patel@orbitmedia.co'], source: 'google-calendar' },
-    { id: 'm5', title: 'Pinecrest Travel — Enterprise follow-up', start: at(3, 15), accountName: 'Pinecrest Travel', externalAttendees: ['dlarsen@pinecresttravel.com'], source: 'google-calendar' },
-    { id: 'm6', title: 'Helix Games — Technical validation', start: at(4, 10), accountName: 'Helix Games', externalAttendees: ['cto@helixgames.gg'], source: 'google-calendar' },
+    { id: 'm1', title: 'Northwind Retail <> Vercel | Discovery', start: at(now, 0, 10), accountName: 'Northwind Retail', externalAttendees: ['k.osei@northwindretail.com', 'b.chen@northwindretail.com'], source: 'google-calendar' },
+    { id: 'm2', title: 'Lumen Health | Intro', start: at(now, 0, 14, 30), accountName: 'Lumen Health', externalAttendees: ['jfarrell@lumenhealth.io'], source: 'google-calendar' },
+    { id: 'm3', title: 'Saltbox Studio / Vercel intro', start: at(now, 0, 16), accountName: 'Saltbox Studio', externalAttendees: ['founders@saltbox.studio'], source: 'google-calendar' },
+    { id: 'm4', title: 'Acme Fintech / Vercel intro', start: at(now, 1, 11), accountName: 'Acme Fintech', externalAttendees: ['m.diaz@acmefintech.com'], source: 'google-calendar' },
+    { id: 'm5', title: 'Driftwood Labs | Discovery', start: at(now, 1, 15), accountName: 'Driftwood Labs', externalAttendees: ['eli@driftwoodlabs.dev', 'ops@driftwoodlabs.dev'], source: 'google-calendar' },
+    { id: 'm6', title: 'Orbit Media | Discovery', start: at(now, 2, 9, 30), accountName: 'Orbit Media', externalAttendees: ['sam.w@orbitmedia.co', 'r.patel@orbitmedia.co'], source: 'google-calendar' },
+    { id: 'm7', title: 'Kestrel AI <> Vercel | Discovery', start: at(now, 2, 11, 30), accountName: 'Kestrel AI', externalAttendees: ['nina@kestrel.ai'], source: 'google-calendar' },
+    { id: 'm8', title: 'Parallax Health | Intro', start: at(now, 3, 10, 30), accountName: 'Parallax Health', externalAttendees: ['cto@parallaxhealth.com'], source: 'google-calendar' },
+    { id: 'm9', title: 'Helix Games | Discovery', start: at(now, 4, 10), accountName: 'Helix Games', externalAttendees: ['cto@helixgames.gg'], source: 'google-calendar' },
   ];
-  return rows.map((r) => ({ ...r, status: status(r.start) }));
+  return rows.map((r) => ({ ...r, kind: 'first' as const, status: meetingStatus(r.start, now) }));
 }
 
-export function mockHistory(now = new Date()) {
-  const monday = startOfWeek(now);
-  return [9, 11, 8, 7].map((meetings, i) => {
-    const d = new Date(monday);
-    d.setDate(d.getDate() - 7 * (4 - i));
-    return { weekStart: d.toISOString(), meetings };
+/** Follow-ups and customer meetings. With first meetings, ~23 a week. */
+export function mockOtherMeetings(now = new Date()): Meeting[] {
+  const rows: [number, number, number, string, Meeting['kind']][] = [
+    [0, 9, 0, 'Pinecrest Travel | Technical validation', 'follow-up'],
+    [0, 11, 30, 'Tessera Bank | Weekly sync', 'customer'],
+    [0, 13, 0, 'Lumen Health | Scoping', 'follow-up'],
+    [1, 9, 30, 'Helix Games | Architecture review', 'follow-up'],
+    [1, 13, 30, 'Copperleaf Data | Demo', 'follow-up'],
+    [1, 16, 30, 'Northwind Retail | Pricing', 'follow-up'],
+    [2, 10, 30, 'Acme Fintech | Security review', 'follow-up'],
+    [2, 13, 0, 'Fernway | QBR', 'customer'],
+    [2, 15, 30, 'Pinecrest Travel | Proposal', 'follow-up'],
+    [3, 9, 0, 'Orbit Media | AI SDK working session', 'follow-up'],
+    [3, 13, 30, 'Driftwood Labs | Technical deep-dive', 'follow-up'],
+    [3, 16, 0, 'Wren Analytics | Pricing follow-up', 'follow-up'],
+    [4, 11, 30, 'Halden Supply | Onboarding check-in', 'customer'],
+  ];
+  return rows.map(([d, h, m, title, kind], i) => {
+    const start = at(now, d, h, m);
+    return { id: `o${i + 1}`, title, start, accountName: title.split(' | ')[0], externalAttendees: [], source: 'google-calendar', kind, status: meetingStatus(start, now) };
   });
 }
 
-export const mockOtherIndicators = {
-  pipelineGenerated: 184_000,
-  newOpportunities: 2,
-  outboundTouches: 64,
-  replyRate: 0.09,
+/** First meetings booked this week. Only those booked before `now` count. */
+export function mockBooked(now = new Date()): BookedMeeting[] {
+  const rows: [number, number, number, string, string, number, number, string][] = [
+    [0, 9, 40, 'Ottermint', 'Ravi Menon, CTO', 8, 10, 'Outreach reply · Series B blitz'],
+    [0, 15, 10, 'Copperleaf Data', 'Jess Alvarez, VP Eng', 10, 15, 'Slack Connect'],
+    [1, 10, 5, 'Wren Analytics', 'Tom Becker, Head of Platform', 9, 11, 'Inbound · pricing page'],
+    [2, 8, 50, 'Halcyon Pay', 'Ana Ruiz, Co-founder', 7, 14, 'Outreach reply · Usage spike play'],
+    [3, 11, 20, 'Juniper Ops', 'Lee Park, Eng Manager', 11, 9, 'LinkedIn reply'],
+    [3, 16, 5, 'Moonrail', 'Chris Dunn, CTO', 9, 15, 'AWS partner referral'],
+    [4, 9, 30, 'Pebblepath', 'Mia Chen, Founder', 8, 13, 'Outreach reply'],
+  ];
+  return rows
+    .map(([d, h, m, accountName, contact, md, mh, via], i) => ({
+      id: `b${i + 1}`, accountName, contact, bookedAt: at(now, d, h, m), meetingAt: at(now, md, mh), via,
+    }))
+    .filter((b) => new Date(b.bookedAt) <= now);
+}
+
+/** SQOs created this week. */
+export function mockSqos(now = new Date()): Sqo[] {
+  const rows: [number, number, string, number][] = [
+    [0, 13, 'Lumen Health', 38_000],
+    [1, 16, 'Northwind Retail', 24_000],
+    [3, 14, 'Orbit Media', 52_000],
+  ];
+  return rows
+    .map(([d, h, accountName, amount], i) => ({ id: `q${i + 1}`, accountName, amount, createdAt: at(now, d, h), stage: 'Stage 1 · Qualified' }))
+    .filter((q) => new Date(q.createdAt) <= now);
+}
+
+/** Rep's average per prior week this quarter (drives the QTD numbers). */
+export const mockPriorWeekRates = {
+  firstMeetingsBooked: 9.6,
+  firstMeetingsHeld: 8.9,
+  sqos: 3.5,
+  pipeline: 121_000,
+  totalMeetings: 21.5,
+  sqoToStage2: 0.44,
 };
+
+export function mockHistory(now = new Date()) {
+  const monday = startOfWeek(now);
+  return [11, 9, 10, 8].map((booked, i) => ({
+    weekStart: new Date(monday.getTime() - 7 * (4 - i) * 86_400_000).toISOString(),
+    booked,
+  }));
+}
+
+export const mockActivity = { outboundTouches: 64, replyRate: 0.09 };
 
 export const mockAccounts: Account[] = [
   {
@@ -168,7 +226,7 @@ export const mockBenchmarks: RepBenchmark[] = [
     notableHabits: ['Sends LinkedIn voice notes', 'Keeps emails to 3 sentences', 'Asks for 15 minutes, never 30'],
   },
   {
-    repName: 'Team median', meetingsLast4WeeksAvg: 7.0, touchesPerWeek: 90,
+    repName: 'Team median', meetingsLast4WeeksAvg: 9.1, touchesPerWeek: 95,
     channelMix: { email: 0.75, linkedin: 0.15, phone: 0.05, 'slack-connect': 0.02, event: 0.03 },
     topPlays: ['Generic enterprise intro sequence'],
     notableHabits: ['Single-threaded to one contact', 'Prospects ad hoc, mostly on Fridays'],
