@@ -32,7 +32,7 @@ export default function Page() {
   const [input, setInput] = useState('');
   const [dash, setDash] = useState<Dashboard>();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { messages, sendMessage, addToolApprovalResponse, status, error } = useChat<LeadingIndicatorsUIMessage>({
+  const { messages, sendMessage, setMessages, stop, addToolApprovalResponse, status, error } = useChat<LeadingIndicatorsUIMessage>({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
@@ -40,6 +40,7 @@ export default function Page() {
   useEffect(() => { fetch('/api/dashboard').then((r) => r.json()).then(setDash).catch(() => {}); }, []);
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
 
+  const goHome = () => { stop(); setMessages([]); setInput(''); scrollRef.current?.scrollTo({ top: 0 }); };
   const send = (text: string) => { if (text.trim() && status === 'ready') { sendMessage({ text }); setInput(''); } };
   const s = dash?.snapshot;
   const hour = new Date().getHours();
@@ -51,9 +52,9 @@ export default function Page() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="brand"><span className="tri">▲</span><span className="slash">/</span>Leading Indicators</div>
+        <button type="button" className="brand" onClick={goHome} title="Home"><span className="tri">▲</span><span className="slash">/</span>Leading Indicators</button>
         <nav className="nav">
-          <a className="active" href="#">✦ Coach</a>
+          <a className="active" href="#" onClick={(e) => { e.preventDefault(); goHome(); }}>✦ Coach</a>
           <a href="#">◷ My Week</a>
           <a href="#">◎ Accounts</a>
           <a href="#">⚡ Plays</a>
@@ -76,7 +77,10 @@ export default function Page() {
 
       <div className="main">
         <div className="topbar">
-          <div className="crumbs">Leading Indicators / <b>Coach</b></div>
+          <div className="crumbs row">
+            {messages.length > 0 && <button type="button" className="secondary home-btn" onClick={goHome}>← Home</button>}
+            <span>Leading Indicators / <b>Coach</b></span>
+          </div>
           <div className="row"><span className="pill neutral">Week of {weekLabel}</span><span className="pill neutral">Goal: {s?.goal ?? 10} meetings</span></div>
         </div>
 
@@ -146,6 +150,13 @@ export default function Page() {
         </div>
 
         <div className="composer">
+          {messages.length > 0 && (
+            <div className="quick-chips">
+              {SUGGESTIONS.map((sg) => (
+                <button key={sg.title} type="button" className="chip-btn" disabled={busy} onClick={() => send(sg.prompt)}>{sg.ic} {sg.title}</button>
+              ))}
+            </div>
+          )}
           <form onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about your week, accounts, drafts, plays…" />
             <button type="submit" disabled={busy || !input.trim()}>Send ↵</button>

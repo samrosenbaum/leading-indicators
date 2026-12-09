@@ -156,3 +156,10 @@ button.slack { background: var(--slack); border-color: var(--slack); }
 .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; animation: fade .2s; z-index: 10; }
 
 @media (max-width: 900px) { .app { grid-template-columns: 1fr; } .sidebar { display: none; } .kpis { grid-template-columns: 1fr 1fr; } .suggestions { grid-template-columns: 1fr; } }
+
+button.brand { background: none; border: 0; color: var(--text); height: auto; cursor: pointer; font-size: 14px; font-weight: 600; text-align: left; }
+.home-btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.quick-chips { max-width: 920px; margin: 0 auto 10px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.quick-chips::-webkit-scrollbar { display: none; }
+.chip-btn { background: #fff; color: var(--text); border: 1px solid var(--border); border-radius: 999px; height: 28px; padding: 0 11px; font-size: 12.5px; font-weight: 400; white-space: nowrap; flex-shrink: 0; }
+.chip-btn:hover { border-color: var(--border-strong); background: #fafafa; }
