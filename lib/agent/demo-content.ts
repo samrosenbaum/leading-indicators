@@ -32,7 +32,7 @@ Happy to run that comparison on Quanta's actual traffic, plus a Lighthouse diff 
 
 Worth a look next Tuesday or Wednesday?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Hi Priya, saw Quanta is hiring 3 senior Next.js engineers. Congrats on the growth. With the Cloudflare Pages pricing changes, I'm putting together cost comparisons for a few storefront teams. Want me to run one for Quanta? No call needed unless the numbers are interesting.`,
     kickoff: `Hey {{prospect}} 👋 thanks for jumping in! I'll drop the Cloudflare vs. Vercel cost model for Quanta's traffic here by Friday. Quick q so I get it right: roughly how many monthly requests does the storefront do today?`,
@@ -54,11 +54,11 @@ One thing we see with AI products at this stage: the tutor calls OpenAI directly
 
 Open to 15 minutes to see if it fits your roadmap?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Marcus, congrats on the Series B! 🎉 Quick one: is the AI tutor still calling OpenAI directly? We're helping a few edtech teams add failover + per-feature budgets with a one-line change. Happy to share what they did.`,
     kickoff: `Hey {{prospect}}, welcome! Excited to help BrightPath scale the tutor. To start: what's the bigger worry for you right now, provider outages or LLM spend? I'll share the matching setup from a similar edtech team.`,
-    secondThread: 'Multi-thread to Hana Ito with a hands-on AI SDK + AI Gateway working session.',
+    secondThread: 'Bring in Hana Ito with a hands-on AI SDK + AI Gateway working session.',
   },
   acc_nimbus: {
     action: '"31 timeouts last week" email to Sara Kim. Usage spikes are your highest-converting signal (21% reply rate).',
@@ -76,7 +76,7 @@ Two quick fixes: move the long-running routes to Fluid compute, and get on a pla
 
 Does Thursday work?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Hi Sara, I'm your Vercel AE. Noticed some function timeouts on the Nimbus team as usage has grown. I have a quick fix list for which routes to move to Fluid compute. Want me to send it over?`,
     kickoff: `Hi {{prospect}} 👋 thanks for joining! I pulled the list of functions that timed out last week. Posting it here now. Want to walk through it together Thursday?`,
@@ -98,7 +98,7 @@ Banks we work with usually care about three things first: WAF and bot protection
 
 Would a 20-minute architecture session with Raj's team before the hire starts be useful?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Hi Grace, saw the Next.js Platform Lead posting. Exciting move for Meridian's digital channels. We've helped a few banks stand up secure Next.js platforms (WAF, bot protection, SSO). Happy to share the reference architecture if helpful.`,
     kickoff: `Welcome {{prospect}}! Glad to have a direct line. I'll share the reference architecture we use with banks (Firewall, BotID, SSO, audit logs). Which matters most for the first release?`,
@@ -120,7 +120,7 @@ We have a 2-week Gatsby → Next.js migration playbook that keeps Contentful as 
 
 Worth 15 minutes to map it against your renewal date?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Ivan, with Netlify retiring the legacy build image, a lot of Gatsby teams are re-evaluating. We've moved several media sites to Next.js in ~2 weeks while keeping Contentful. Happy to share the playbook.`,
     kickoff: `Hey {{prospect}} 👋 great to connect! Here's the Gatsby → Next.js migration plan we've run for other publishers. What's your renewal date, so we can work backward from it?`,
@@ -142,7 +142,7 @@ The pattern we see work: put a Next.js front end in front of your existing AEM c
 
 Open to a short call to see if it fits your plan?
 
-Alex`,
+{{sender}}`,
     },
     linkedin: `Helen, congrats on joining Ridgeline! If a composable front end is on your 90-day list, I'd be happy to share how other insurers shipped a first journey on Next.js in front of AEM.`,
     kickoff: `Welcome {{prospect}}! Thanks for joining. I'll share the "first 90 days" composable plan here. Which customer journey would you most want to improve first?`,

@@ -122,7 +122,7 @@ export function PlaysView({ onRun }: { onRun: (play: PlayWithMatches) => void })
               <button type="button" className="linkish" onClick={() => setOpen(expanded ? undefined : p.id)}>{expanded ? 'Hide details' : 'See the play, template and sources'}</button>
               <div className="row">
                 <button type="button" className="secondary" onClick={async () => { await navigator.clipboard.writeText(p.template.body); flash('Template copied'); }}>Copy template</button>
-                <button type="button" className="secondary" onClick={() => flash('Shared to #commercial-west')}>Share to team</button>
+                <button type="button" className="secondary" onClick={() => flash('Shared to #startups-greenfield')}>Share to team</button>
                 <button type="button" disabled={!p.matches.length && !p.appliesToAllReplies} onClick={() => onRun(p)}>
                   {p.appliesToAllReplies ? 'How to run it' : `Run on ${p.matches.length} account${p.matches.length === 1 ? '' : 's'} →`}
                 </button>

@@ -45,6 +45,7 @@ Checks:
 
 ```bash
 pnpm test:demo    # every demo prompt through the real agent
+pnpm test:conversation  # multi-turn: "yes" follow-ups, "them", account questions, peers
 pnpm test:agent   # agent loop + approval gate
 pnpm smoke        # every service
 pnpm typecheck

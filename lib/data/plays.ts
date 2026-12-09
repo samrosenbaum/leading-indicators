@@ -75,7 +75,7 @@ export const mockPlays: Play[] = [
     },
     sources: [
       { kind: 'slack', label: '#commercial-wins', detail: 'Riley Tran: 4 replies from 9 emails', daysAgo: 2 },
-      { kind: 'notes', label: 'Commercial West team meeting', detail: '"Cloudflare pricing" came up as a top talk track', daysAgo: 2 },
+      { kind: 'notes', label: 'Startups Greenfield team meeting', detail: '"Cloudflare pricing" came up as a top talk track', daysAgo: 2 },
       { kind: 'slack', label: '#competitive-intel', detail: 'Pricing change thread + cost-model template', daysAgo: 3 },
       { kind: 'salesforce', label: 'Salesforce', detail: '4 opps created, source = "Cloudflare pricing"', daysAgo: 1 },
     ],

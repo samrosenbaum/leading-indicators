@@ -8,9 +8,9 @@ export const config = {
   mode: (env('AGENT_MODE') === 'live' ? 'live' : 'demo') as 'demo' | 'live',
   model: env('AGENT_MODEL') ?? 'anthropic/claude-sonnet-5.5',
   rep: {
-    email: env('REP_EMAIL') ?? 'alex.morgan@vercel.com',
-    name: env('REP_NAME') ?? 'Alex Morgan',
-    title: env('REP_TITLE') ?? 'Account Executive, Commercial West',
+    email: env('REP_EMAIL') ?? 'rep@vercel.com',
+    name: env('REP_NAME') ?? 'Sam Rosenbaum',
+    title: env('REP_TITLE') ?? 'Startups Greenfield Account Executive',
     slackUserId: env('SLACK_REP_USER_ID'),
   },
   weeklyMeetingGoal: Number(env('WEEKLY_MEETING_GOAL') ?? 10),

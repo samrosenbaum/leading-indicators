@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/smoke.ts",
     "test:agent": "tsx scripts/agent-loop.test.ts",
-    "test:demo": "tsx scripts/demo-flows.test.ts"
+    "test:demo": "tsx scripts/demo-flows.test.ts",
+    "test:conversation": "tsx scripts/conversation.test.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.112",

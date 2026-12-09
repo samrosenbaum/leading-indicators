@@ -20,7 +20,8 @@ const cases: [string, string, RegExp][] = [
   ['run-play-2', 'Run the "Security-led entry for regulated industries" play on my matched accounts', /Ran \*\*Security/],
   ['run-motion', 'Run the "Open Slack Connect on the first reply" play on my matched accounts', /runs on replies/],
   ['releases-still', 'Any new releases in #edp-announcements I can build PG plays around?', /edp-announcements/],
-  ['help', 'hi', /Leading Indicators coach/],
+  ['greeting', 'hi', /6 of 10/],
+  ['help', 'what can you do?', /Leading Indicators coach/],
 ];
 
 for (const [name, prompt, expected] of cases) {

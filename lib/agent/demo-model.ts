@@ -12,6 +12,9 @@ import { config } from '../config';
 import { topAccounts } from '../services/accounts';
 import { ACCOUNT_PLAYS, PRIMARY_PLAY, RELEASE_PLAYS, TEMPLATE_VARS } from './demo-content';
 import type { PlayWithMatches } from '../services/plays';
+import { mockBenchmarks } from '../data/mock';
+import { mockPlays } from '../data/plays';
+import { accountInText, readHistory, rewriteFollowUp, type History } from './demo-conversation';
 
 type Part = { type: string; text?: string; toolName?: string; output?: { type: string; value?: unknown } };
 type Msg = { role: string; content: string | Part[] };
@@ -31,11 +34,14 @@ const firstName = () => config.rep.name.split(' ')[0];
 // ---------------------------------------------------------------------------
 // Intent routing
 // ---------------------------------------------------------------------------
-type Intent = 'runPlay' | 'plays' | 'slack' | 'draft' | 'releases' | 'competitors' | 'working' | 'plan' | 'accounts' | 'status' | 'help';
+type Intent = 'peer' | 'account' | 'negative' | 'thanks' | 'greeting' | 'no-offer' | 'unknown' | 'runPlay' | 'plays' | 'slack' | 'draft' | 'releases' | 'competitors' | 'working' | 'plan' | 'accounts' | 'status' | 'help';
+
+const PEER = /\b(jordan|casey|riley|mei|hiro|sam ortiz|priya natarajan|leo brandt|ana silva|marcus webb|top reps? (doing|book)|leaderboard|best rep|other reps?|my peers|team median)\b/;
 
 function classify(text: string): Intent {
   const t = text.toLowerCase();
   if (/\brun (the |this )?.*play\b/.test(t)) return 'runPlay';
+  if (PEER.test(t)) return 'peer';
   if (/slack|shared channel|connect channel/.test(t)) return 'slack';
   if (/draft|email|\bdm\b|linkedin|write .*(message|note)|outreach (for|to)/.test(t)) return 'draft';
   if (/release|edp|announce|launch|new vercel|shipped|new value/.test(t)) return 'releases';
@@ -44,15 +50,19 @@ function classify(text: string): Intent {
   if (/working|top reps|sequence|best reps|differently|strateg|copy what/.test(t)) return 'working';
   if (/plan|get to 10|close the gap|hit (my|the) (goal|number)|numbers up|get my numbers|help me get/.test(t)) return 'plan';
   if (/account|reach out|who should|prospect|target|top \d|top five/.test(t)) return 'accounts';
-  if (/how am i|doing|leading indicator|pace|meetings|this week|status|numbers|where do i stand/.test(t)) return 'status';
-  return 'help';
+  if (/how am i|leading indicator|my pace|my meetings|meetings this week|this week|status|my numbers|where do i stand|on track/.test(t)) return 'status';
+  if (accountInText(t)) return 'account';
+  if (/what can you|help|how does this work|what do you do/.test(t)) return 'help';
+  return 'unknown';
 }
 
 /** Account named in the message, or the Nth-ranked one ("#2", "second"), or #1. */
-async function resolveAccount(text: string): Promise<Account> {
+async function resolveAccount(text: string, lastAccount?: Account): Promise<Account> {
   const t = text.toLowerCase();
-  const named = mockAccounts.find((a) => t.includes(a.name.toLowerCase().split(' ')[0]));
+  const named = accountInText(t);
   if (named) return named;
+  const explicit = /#\s?\d|number \d|top \d account|\b(top|first|best|second|third|fourth|fifth)\b/.test(t);
+  if (!explicit && lastAccount) return lastAccount;
   const ord = t.match(/#\s?(\d)|number (\d)|top (\d) account/);
   const words: Record<string, number> = { second: 2, third: 3, fourth: 4, fifth: 5 };
   const wordHit = Object.keys(words).find((w) => t.includes(w));
@@ -61,7 +71,7 @@ async function resolveAccount(text: string): Promise<Account> {
   return (ranked[Math.min(n, ranked.length) - 1] ?? ranked[0]).account;
 }
 
-async function decide(intent: Intent, userText: string, results: Results): Promise<Decision> {
+async function decide(intent: Intent, userText: string, results: Results, h: History): Promise<Decision> {
   const has = (n: string) => results.has(n);
   switch (intent) {
     case 'status':
@@ -73,14 +83,14 @@ async function decide(intent: Intent, userText: string, results: Results): Promi
       return { text: accountsText(results.get('getTopAccounts') as TopAccountsOut) };
 
     case 'draft': {
-      const account = await resolveAccount(userText);
+      const account = await resolveAccount(userText, h.lastAccount);
       if (!has('getAccountDetail')) return { calls: [{ toolName: 'getAccountDetail', input: { account: account.name } }] };
       if (!has('presentDraft')) return { calls: draftCalls(account) };
       return { text: draftFollowUp(account) };
     }
 
     case 'slack': {
-      const account = await resolveAccount(userText);
+      const account = await resolveAccount(userText, h.lastAccount);
       const play = ACCOUNT_PLAYS[account.id];
       if (!has('getAccountDetail')) return { calls: [{ toolName: 'getAccountDetail', input: { account: account.name } }] };
       if (!has('createSharedSlackChannel')) {
@@ -97,16 +107,43 @@ async function decide(intent: Intent, userText: string, results: Results): Promi
         };
       }
       const out = results.get('createSharedSlackChannel');
-      if (out === DENIED) return { text: "No problem, I won't create the channel. Want me to send the email draft instead?" };
+      if (out === DENIED) return { text: `No problem, I won't create the channel. Want me to draft an email to ${account.name} instead?` };
       const o = out as { channelName: string; invited: string[] };
       return {
         text: `Done. **#${o.channelName}** is live and the Slack Connect invite went to ${o.invited.join(', ')}.
 
 Your kickoff posts **as you** the moment they accept, so it reads like you sent it (preview above). I'll let you know when they reply.
 
-**Tip from the top reps:** Jordan Park opens a Slack Connect channel on every first reply. His channels convert to a meeting about 2x more often than email threads.`,
+**Tip from the top reps:** Jordan Park opens a Slack Connect channel on every first reply. His channels convert to a meeting about 2x more often than email threads.
+
+Want me to draft outreach for your #2 account next?`,
       };
     }
+
+    case 'account': {
+      const account = await resolveAccount(userText, h.lastAccount);
+      if (!has('getAccountDetail')) return { calls: [{ toolName: 'getAccountDetail', input: { account: account.name } }] };
+      return { text: await accountBrief(account) };
+    }
+
+    case 'peer':
+      if (!has('getWhatsWorking')) return { calls: [{ toolName: 'getWhatsWorking', input: {} }] };
+      return { text: peerText(userText) };
+
+    case 'negative':
+      return { text: `No problem. A few other things I can do from here:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"What plays are working across other teams?"**\n- **"Help me get to ${config.weeklyMeetingGoal} this week"** for a day-by-day plan` };
+
+    case 'thanks':
+      return { text: `Anytime, ${firstName()}. Want me to pull your top 5 accounts for this week next?` };
+
+    case 'greeting':
+      return { text: `Hey ${firstName()} 👋 You're at **6 of ${config.weeklyMeetingGoal}** meetings this week. Want me to pull the 5 accounts with the strongest signals so we can close the gap?` };
+
+    case 'no-offer':
+      return { text: `Happy to. Here's where I'd go next:\n\n- **"Who should I reach out to?"** for your top accounts this week\n- **"Run the Cloudflare pricing play"**, the newest play that fits your book\n- **"Help me get to ${config.weeklyMeetingGoal} this week"** for a day-by-day plan` };
+
+    case 'unknown':
+      return { text: `I don't have data on that in this workspace yet. I can see your meetings and pace, account signals, Outreach sequences, the rep leaderboard, the plays library, #edp-announcements, and competitor news.\n\nTry **"Who should I reach out to?"**, **"What about BrightPath?"**, or **"What is Jordan doing differently?"**` };
 
     case 'plays':
       if (!has('getPlays')) return { calls: [{ toolName: 'getPlays', input: {} }] };
@@ -205,7 +242,7 @@ function draftCalls(account: Account): ToolCall[] {
   };
   const angle = play?.angle ?? `Grounded in: ${signal}`;
   return [
-    { toolName: 'presentDraft', input: { accountName: account.name, channel: 'email', to: { name: c.name, title: c.title, email: c.email }, subject: email.subject, body: email.body.replace(/\nAlex$/, `\n${firstName()}`), angle } },
+    { toolName: 'presentDraft', input: { accountName: account.name, channel: 'email', to: { name: c.name, title: c.title, email: c.email }, subject: email.subject, body: email.body.replace('{{sender}}', firstName()), angle } },
     { toolName: 'presentDraft', input: { accountName: account.name, channel: 'linkedin', to: { name: c.name, title: c.title }, body: play?.linkedin ?? `Hi ${c.name.split(' ')[0]}, saw ${signal.toLowerCase()}. Happy to share how similar teams handled it. Worth a quick chat?`, angle } },
   ];
 }
@@ -238,7 +275,7 @@ ${median ? `- **Median** is ${median.meetingsLast4WeeksAvg}/week: ${Math.round(m
 2. **Reach out within 24 hours of a signal.** Your Nimbus usage spike and BrightPath funding are both live right now.
 3. **Open a Slack Connect channel on the first reply, and multi-thread to 2 personas.** ${best.repName.split(' ')[0]} does ${pct(best.channelMix['slack-connect'])} of his touches in Slack; the median does ${median ? pct(median.channelMix['slack-connect']) : '2%'}.
 
-Want me to load your top accounts into the **${top.name}** pattern and draft them?`;
+Want me to run the "Usage spike → Enterprise in 24 hours" play on your book? It's built on ${top.name}.`;
 }
 
 function releasesText(r: { announcements: Announcement[] }) {
@@ -295,6 +332,50 @@ ${t.slice(3, 5).map((a, i) => line(a, i + 3)).join('\n')}
 Want me to start with the ${t[0].name} drafts?`;
 }
 
+async function accountBrief(account: Account) {
+  const play = ACCOUNT_PLAYS[account.id];
+  const { ranked } = await topAccounts(mockAccounts.length);
+  const rank = ranked.findIndex((r) => r.account.id === account.id) + 1;
+  const plays = mockPlays.filter((p) => !p.appliesToAllReplies && account.signals.some((s) => p.triggerSignals.includes(s.type)) && (!p.industries || p.industries.includes(account.industry)) && (!p.stackIncludes || account.currentStack.some((x) => p.stackIncludes!.some((y) => x.includes(y)))));
+  const signals = account.signals.map((s) => `- ${s.detail}`).join('\n');
+  const contacts = account.contacts.map((c) => `${c.name} (${c.title})`).join(', ');
+  return `**${account.name}** is **#${rank}** in your book this week. ${account.segment[0].toUpperCase() + account.segment.slice(1)}, ${account.industry}, on ${account.currentStack.join(' + ')}.
+
+**Signals**
+${signals}
+
+${play ? `**Why now:** ${play.whyNow}\n\n**Angle:** ${play.angle}\n\n**Who:** ${play.persona}` : `**Who:** ${contacts}. The signals are thin, so I'd watch this one rather than spend a touch this week.`}
+${plays.length ? `\n**Plays that fit:** ${plays.map((p) => p.name).join('; ')}\n` : ''}
+Want me to draft outreach for ${account.name}?`;
+}
+
+function peerText(userText: string) {
+  const t = userText.toLowerCase();
+  const all = [...new Set(mockPlays.flatMap((p) => p.usedBy))];
+  const repName = mockBenchmarks.find((b) => t.includes(b.repName.split(' ')[0].toLowerCase()))?.repName
+    ?? all.find((n) => t.includes(n.toLowerCase()) || t.includes(n.split(' ')[0].toLowerCase()));
+  const bench = mockBenchmarks.find((b) => b.repName === repName);
+  const theirPlays = mockPlays.filter((p) => repName && p.usedBy.includes(repName) && !p.appliesToAllReplies && p.triggerSignals.length > 0);
+  const median = mockBenchmarks.find((b) => /median/i.test(b.repName))!;
+  if (!repName) {
+    const [a, b] = mockBenchmarks;
+    return `**Top of the leaderboard (last 4 weeks)**
+- **${a.repName}**: ${a.meetingsLast4WeeksAvg} meetings/week on ${a.touchesPerWeek} touches. ${a.notableHabits[0]}.
+- **${b.repName}**: ${b.meetingsLast4WeeksAvg} meetings/week. ${b.notableHabits[0]}.
+- **Team median**: ${median.meetingsLast4WeeksAvg} meetings/week.
+
+You're at **6 this week**. The biggest gap is consistency: both top reps prospect in a fixed daily block instead of in bursts.
+
+Want me to run the "Usage spike → Enterprise in 24 hours" play on your book?`;
+  }
+  const first = repName.split(' ')[0];
+  const best = theirPlays.sort((x, y) => y.proof.meetings30d - x.proof.meetings30d)[0];
+  return `**${repName}**${bench ? ` is averaging **${bench.meetingsLast4WeeksAvg} meetings a week** over the last 4 weeks on about ${bench.touchesPerWeek} touches, vs. a team median of ${median.meetingsLast4WeeksAvg}` : ` shows up in ${theirPlays.length} of the plays in the library`}.${/last week|this week|book|how many/.test(t) && bench ? ` The leaderboard tracks 4-week averages, not single weeks, so that's the cleanest comparison.` : ''}
+
+${bench ? `**What ${first} does differently**\n${bench.notableHabits.map((h) => `- ${h}`).join('\n')}\n\n**${first}'s top plays:** ${bench.topPlays.join('; ')}.` : ''}
+${best ? `\n**${first}'s best play in the library:** ${best.name}. ${best.proof.meetings30d} meetings in 30 days, ${pct(best.proof.replyRate)} reply.\n\nWant me to run the "${best.name}" play on your book?` : ''}`;
+}
+
 function extractPlayName(text: string) {
   const quoted = text.match(/["“]([^"”]+)["”]/);
   if (quoted) return quoted[1];
@@ -325,7 +406,7 @@ async function playDraftCalls(play: PlayWithMatches): Promise<ToolCall[]> {
         channel: 'email',
         to: { name: c.name, title: c.title, email: c.email },
         subject: own ? ap.email.subject : fillTemplate(play.template.subject ?? 'quick idea', account, vars),
-        body: own ? ap.email.body.replace(/\nAlex$/, `\n${firstName()}`) : fillTemplate(play.template.body, account, vars),
+        body: own ? ap.email.body.replace('{{sender}}', firstName()) : fillTemplate(play.template.body, account, vars),
         angle: `Play: ${play.name}. Trigger: ${play.matches.find((m) => m.id === id)?.reason}`,
       },
     };
@@ -351,7 +432,9 @@ function runPlayText(play: PlayWithMatches) {
 **I've queued the rest of the play and will nudge you on each step:**
 ${rest}
 
-**Why it works**, from ${play.quote.author} in ${play.quote.where}: “${play.quote.text}”`;
+**Why it works**, from ${play.quote.author} in ${play.quote.where}: “${play.quote.text}”
+
+Want me to open a Slack Connect channel with ${play.matches[0].name} so replies land somewhere fast?`;
 }
 
 // ---------------------------------------------------------------------------
@@ -374,7 +457,14 @@ function readPrompt(prompt: Msg[]) {
       results.set(p.toolName, p.output?.type === 'execution-denied' ? DENIED : p.output?.value);
     }
   }
-  return { userText, results };
+  return { userText, results, history: readHistory(prompt as never, lastUser) };
+}
+
+async function respond(prompt: Msg[]) {
+  const { userText, results, history } = readPrompt(prompt);
+  const rw = rewriteFollowUp(userText, history);
+  if (rw.kind !== 'command') return decide(rw.kind, userText, results, history);
+  return decide(classify(rw.text), rw.text, results, history);
 }
 
 function textChunks(text: string) {
@@ -391,8 +481,7 @@ export function createDemoModel() {
     provider: 'demo',
     modelId: 'leading-indicators-demo',
     doGenerate: async ({ prompt }) => {
-      const { userText, results } = readPrompt(prompt as unknown as Msg[]);
-      const decision = await decide(classify(userText), userText, results);
+      const decision = await respond(prompt as unknown as Msg[]);
       return 'calls' in decision
         ? {
             content: decision.calls.map((c, i) => ({ type: 'tool-call' as const, toolCallId: callId(i), toolName: c.toolName, input: JSON.stringify(c.input) })),
@@ -403,8 +492,7 @@ export function createDemoModel() {
         : { content: [{ type: 'text' as const, text: decision.text }], finishReason: { unified: 'stop' as const, raw: undefined }, usage, warnings: [] };
     },
     doStream: async ({ prompt }) => {
-      const { userText, results } = readPrompt(prompt as unknown as Msg[]);
-      const decision = await decide(classify(userText), userText, results);
+      const decision = await respond(prompt as unknown as Msg[]);
       const finish = (unified: 'stop' | 'tool-calls') => ({ type: 'finish' as const, finishReason: { unified, raw: undefined }, usage });
 
       type StreamPart = ReturnType<typeof finish> | { type: 'tool-call'; toolCallId: string; toolName: string; input: string } | { type: 'text-start' | 'text-end'; id: string } | { type: 'text-delta'; id: string; delta: string };
